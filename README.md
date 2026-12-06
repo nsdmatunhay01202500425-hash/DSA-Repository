@@ -1,2 +1,53 @@
-# DSA-Repository
-This App monitors expiry dates and emails employees about the products that are about to expire.
+# FreshTrack — Perishable Grocery Inventory
+
+IC 217 Data Structures project | Java 17 or newer | No database or internet required.
+
+## Run on Windows
+1. Install Java 17 or newer (a JDK is recommended). Open Command Prompt and run `java -version` to check.
+2. Extract the ZIP to a folder. Do not run the application from inside the ZIP.
+3. Double-click `start.bat` (or open a terminal in the folder and run `java -jar FreshTrack.jar`).
+4. Open http://localhost:8080 in your browser. Leave the terminal open while using the application.
+5. Press Ctrl+C in the terminal to stop the application. Inventory is automatically saved.
+
+If port 8080 is already in use, run `java -jar FreshTrack.jar 8081` and visit http://localhost:8081.
+On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted folder.
+
+## Features
+- Dashboard: nearest nonexpired batch, expiration date, quantity, shelf and upcoming expirations; expired batches are flagged separately.
+- Inventory: add, search, filter, edit and remove batches. Select one of 30 predefined perishable products and a shelf in its section.
+- Sections: Dairy (A), Meat & Poultry (B), Seafood (C), Fruits (D), Vegetables (E), Bakery (F); each has three shelves. Clicking a section opens its inventory.
+- Min-Heap: displays the actual heap tree (first 15 nodes) and complete internal array, plus insert, peek, remove minimum and linear batch-ID search. Search highlights the matching node or array element. All operations affect the real inventory.
+- Alerts: review expired batches and batches expiring today or within seven days. Expired means a date before today; dates are date-only, and today's date is still eligible for the upcoming list.
+- Every product image is its section's reusable vector icon. There are six icons, not 30 individual product images.
+
+## Data and scope
+The application uses one custom array-backed binary Min-Heap and a local JSON file (`data/inventory.json`). The first run generates 30 example batches with expiration dates relative to that computer's current date. Later runs load the saved file. Remove or rename the JSON file while the program is stopped to regenerate the demo inventory. Back up this file to keep inventory records. The application is a single-operator local demo; no authentication, real-time notifications, POS, cloud service, or database. Do not run multiple instances against the same data file. Estimated spoilage dates can be recorded separately from printed expiration dates. The application does not determine actual food safety.
+
+## Demonstrate the data structure
+1. Open Min-Heap and note the root, date, shelf and internal array.
+2. Insert an inventory batch with an earlier expiration date and a matching section shelf (e.g. Yogurt, A2). Use a unique ID such as DEMO-001. The root changes if the batch has the earliest date (ties use batch ID).
+3. Search DEMO-001. The app shows the array index and number of nodes examined.
+4. Peek minimum; no elements move.
+5. Edit the batch expiration via Inventory, then return to Min-Heap to see its updated priority.
+6. Remove the minimum using the confirmation page. The last node replaces the root and heapify-down restores order as needed.
+7. Stop and restart the app; the latest inventory is restored.
+
+A heap node is an inventory batch, not a product type or unit. Multiple batches of one product can have distinct dates and shelves. The heap includes expired stock until removed; the dashboard separately displays the nearest nonexpired batch. The heap is not globally sorted. The upcoming list is obtained by repeatedly extracting minimum from a copy without changing live inventory.
+
+## Source and complexity
+- `src/Inventory.java`: domain, validation, generic custom MinHeap, JSON persistence.
+- `src/FreshTrack.java`: Java HTTP server, Java-rendered HTML/CSS views, section SVG icons and form handlers. Browser displays standard HTML/CSS; no JavaScript framework, Maven or third-party library.
+- `src/InventoryTest.java`: automated tests.
+
+Core heap operations: peek O(1), insert O(log n) amortized (array growth can take O(n)), extract minimum O(log n), arbitrary search O(n), remove/replace at a known index O(log n), bottom-up build O(n). Inventory edit/removal by ID first searches O(n); each mutation also saves all records in O(n) time. Ordered display uses a heap copy and extraction O(n log n); the heap itself uses O(n) storage. Date and batch ID define deterministic priority.
+
+## Build and test from source
+Windows: run `build.bat` then `test.bat`. macOS/Linux: run `sh build.sh` then `sh test.sh`.
+Manual commands in the project directory:
+```
+mkdir build
+javac --release 17 -encoding UTF-8 -d build src/*.java
+java -cp build InventoryTest
+jar --create --file FreshTrack.jar --main-class FreshTrack -C build .
+```
+Use the scripts on Windows rather than relying on shell wildcard expansion. The packaged source was compiled using OpenJDK 21 with Java 17 target compatibility. Automated tests passed 1,049 assertions. HTTP tests covered all five tabs, insertion, search, edit, removal, mismatched shelf rejection and invalid form token rejection. Full visual browser testing was not completed in the build environment.
