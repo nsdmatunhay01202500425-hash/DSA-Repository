@@ -11,7 +11,7 @@ final class Inventory {
         A(
                 "Dairy",
                 "Refrigerated",
-                "🥛",
+                "milk.svg",
                 "#e8f2fb",
                 "Fresh Milk 1L",
                 "Yogurt",
@@ -21,18 +21,18 @@ final class Inventory {
         B(
                 "Meat & Poultry",
                 "Refrigerated",
-                "🍗",
+                "beef.svg",
                 "#fcebea",
                 "Pork",
                 "Beef",
                 "Chicken",
                 "Ground Pork",
                 "Ground Beef"),
-        C("Seafood", "Chilled", "🐟", "#e5f5fa", "Tilapia", "Tuna", "Shrimp", "Squid", "Milkfish"),
+        C("Seafood", "Chilled", "fish.svg", "#e5f5fa", "Tilapia", "Tuna", "Shrimp", "Squid", "Milkfish"),
         D(
                 "Fruits",
                 "Produce",
-                "🍎",
+                "apple.svg",
                 "#fff2d9",
                 "Banana",
                 "Mango",
@@ -42,7 +42,7 @@ final class Inventory {
         E(
                 "Vegetables",
                 "Produce",
-                "🥬",
+                "carrot.svg",
                 "#e9f4e6",
                 "Lettuce",
                 "Cabbage",
@@ -52,20 +52,20 @@ final class Inventory {
         F(
                 "Bakery",
                 "Bakery",
-                "🍞",
+                "croissant.svg",
                 "#f6ecdf",
                 "Sliced Bread",
                 "Pandesal",
                 "Croissants",
                 "Muffins",
                 "Fresh Buns");
-        final String label, storage, icon, color;
+        final String label, storage, iconFile, color;
         final List<String> products;
 
-        Section(String label, String storage, String icon, String color, String... products) {
+        Section(String label, String storage, String iconFile, String color, String... products) {
             this.label = label;
             this.storage = storage;
-            this.icon = icon;
+            this.iconFile = iconFile;
             this.color = color;
             this.products = List.of(products);
         }
