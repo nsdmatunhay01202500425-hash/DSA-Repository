@@ -16,7 +16,7 @@ On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted
 - Dashboard: nearest nonexpired batch, expiration date, quantity, shelf and upcoming expirations; expired batches are flagged separately.
 - Inventory: add, search, filter, edit and remove batches. Select one of 30 predefined perishable products and a shelf in its section.
 - Sections: Dairy (A), Meat & Poultry (B), Seafood (C), Fruits (D), Vegetables (E), Bakery (F); each has three shelves. Clicking a section opens its inventory.
-- Min-Heap: displays the actual heap tree (first 15 nodes) and complete internal array, plus insert, peek, remove minimum and linear batch-ID search. Search highlights the matching node or array element. All operations affect the real inventory.
+- Min-Heap: the demo clock advances a day, week or calendar month at a time. Batches expiring on the demo date are highlighted, and earlier batches leave the animated tree and array. Open the live heap to insert or remove real inventory batches. Both views support peek and batch-ID search.
 - Alerts: review expired batches and batches expiring today or within seven days. Expired means a date before today; dates are date-only, and today's date is still eligible for the upcoming list.
 - Every product image is its section's reusable vector icon. There are six icons, not 30 individual product images.
 
@@ -24,11 +24,13 @@ On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted
 The application uses one custom array-backed binary Min-Heap and a local JSON file (`data/inventory.json`). The first run generates 30 example batches with expiration dates relative to that computer's current date. Later runs load the saved file. Remove or rename the JSON file while the program is stopped to regenerate the demo inventory. Back up this file to keep inventory records. The application is a single-operator local demo; no authentication, real-time notifications, POS, cloud service, or database. Do not run multiple instances against the same data file. Estimated spoilage dates can be recorded separately from printed expiration dates. The application does not determine actual food safety.
 
 ## Demonstrate the data structure
-1. Open Min-Heap and note the root, date, shelf and internal array.
+Open **Min-Heap** and click **+1 day** until a batch is labeled **Expires today**. Advance again to watch it leave the demo tree and array. **Reset to today** restores the initial demo. The clock leaves saved inventory intact.
+
+1. Select **Open live heap** and note the root, date, shelf and internal array.
 2. Insert an inventory batch with an earlier expiration date and a matching section shelf (e.g. Yogurt, A2). Use a unique ID such as DEMO-001. The root changes if the batch has the earliest date (ties use batch ID).
 3. Search DEMO-001. The app shows the array index and number of nodes examined.
 4. Peek minimum; no elements move.
-5. Edit the batch expiration via Inventory, then return to Min-Heap to see its updated priority.
+5. Edit the batch expiration via Inventory, then return to the live heap to see its updated priority.
 6. Remove the minimum using the confirmation page. The last node replaces the root and heapify-down restores order as needed.
 7. Stop and restart the app; the latest inventory is restored.
 
