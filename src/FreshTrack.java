@@ -44,9 +44,9 @@ public final class FreshTrack {
                         case "removeMin" -> {if(inventory.peek()==null||!inventory.peek().id().equals(id))throw new IllegalArgumentException("The minimum has changed. Review the current root.");yield "Minimum "+inventory.removeMin().id()+" removed. Heapify-down completed.";}
                         default -> throw new IllegalArgumentException("Unknown operation.");
                     };
-                    redirect(ex,"/?tab="+back+"&notice="+url(message));
-                }catch(IllegalArgumentException|DateTimeException e){send(ex,400,"text/html",page(back,"<div class='notice error'>"+esc(e.getMessage())+"</div>"+(action.equals("add")||action.equals("edit")?form(p,action,back):"<a class='button' href='/?tab="+back+"'>Return</a>")));}
-                catch(IOException e){send(ex,500,"text/html",page(back,"<div class='notice error'>Unable to save inventory. Your changes were not applied.</div><a class='button' href='/?tab="+back+"'>Return</a>"));}return;
+                    redirect(ex,returnUrl(back)+"&notice="+url(message));
+                }catch(IllegalArgumentException|DateTimeException e){send(ex,400,"text/html",page(back,"<div class='notice error'>"+esc(e.getMessage())+"</div>"+(action.equals("add")||action.equals("edit")?form(p,action,back):"<a class='button' href='"+returnUrl(back)+"'>Return</a>")));}
+                catch(IOException e){send(ex,500,"text/html",page(back,"<div class='notice error'>Unable to save inventory. Your changes were not applied.</div><a class='button' href='"+returnUrl(back)+"'>Return</a>"));}return;
             }
             if(!ex.getRequestMethod().equals("GET")){send(ex,405,"text/plain","Method not allowed");return;}
             if(!path.equals("/")){send(ex,404,"text/plain","Not found");return;}
@@ -76,8 +76,9 @@ public final class FreshTrack {
     static String btn(String href,String text){return "<a class='button' href='"+esc(href)+"'>"+esc(text)+"</a>";}
     static String date(Inventory.Batch b){return b.expires().format(DATE)+(b.estimated()?" <small class='muted'>(est.)</small>":"");}
     static long days(Inventory.Batch b){return java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(),b.expires());}
-    static String timing(Inventory.Batch b){long d=days(b);return d<0?"Expired "+(-d)+"d ago":d==0?"Expires today":d==1?"1 day left":d+" days left";}
-    static String status(Inventory.Batch b){long d=days(b);return "<span class='status "+(d<0?"expired":d==1?"one-day":d<=7?"warn":"good")+"'>"+timing(b)+"</span>";}
+    static String timing(long d){return d<0?"Expired "+(-d)+"d ago":d==0?"Expires today":d==1?"1 day left":d+" days left";}
+    static String status(Inventory.Batch b){return status(days(b));}
+    static String status(long d){return "<span class='status "+(d<0?"expired":d==1?"one-day":d<=7?"warn":"good")+"'>"+timing(d)+"</span>";}
     static String place(Inventory.Batch b){return esc(b.section().label)+" · Shelf "+b.shelf();}
     static String stat(String label,long value,String type){return "<div class='stat "+type+"'><span>"+label+"</span><strong>"+value+"</strong></div>";}
     String dashboard(){List<Inventory.Batch> all=inventory.ordered();List<Inventory.Batch> current=all.stream().filter(b->days(b)>=0).toList();long expired=all.stream().filter(b->days(b)<0).count();long soon=current.stream().filter(b->days(b)<=7).count();StringBuilder out=new StringBuilder(heading("Dashboard","Know what expires next and where to find it.",btn("/?tab=inventory&mode=add","+ Add batch")));out.append("<div class='stats'>"+stat("Inventory batches",all.size(),"")+stat("Expiring in 7 days",soon,"yellow")+stat("Expired batches",expired,"gray")+stat("Product types",30,"")+"</div>");if(expired>0)out.append("<div class='notice expired'>"+expired+" expired batch(es) need attention. <a href='/?tab=alerts&filter=expired'>Review expired batches →</a></div>");out.append("<div class='dashboard-grid'><section class='panel priority'><div class='panel-heading'><h2>Nearest expiring product</h2><span class='muted'>From Min-Heap</span></div>");if(current.isEmpty())out.append("<p class='empty'>No unexpired batches available.</p>");else{Inventory.Batch b=current.get(0);out.append("<div class='priority-inner'><div class='hero-icon'>"+icon(b.section())+"</div><div><h2 class='product-title'>"+esc(b.product())+"</h2>"+status(b)+"<dl><dt>Expiration</dt><dd>"+date(b)+"</dd><dt>Quantity</dt><dd>"+b.quantity()+"</dd><dt>Batch ID</dt><dd>"+b.id()+"</dd><dt>Location</dt><dd>"+place(b)+"</dd></dl></div></div><div class='panel-footer'>"+btn("/?tab=inventory&mode=edit&id="+b.id(),"View batch")+"</div>");}out.append("</section><section class='panel'><div class='panel-heading'><h2>Upcoming expirations</h2><a href='/?tab=alerts&filter=soon'>View alerts →</a></div>");for(Inventory.Batch b:current.stream().skip(1).limit(4).toList())out.append("<div class='list-row'>"+icon(b.section())+"<div class='grow'><strong>"+esc(b.product())+"</strong><small>"+place(b)+"</small></div>"+status(b)+"</div>");if(current.size()<2)out.append("<p class='empty'>No additional upcoming batches.</p>");out.append("</section></div><section class='panel section-strip'><div class='panel-heading'><h2>Store sections</h2><a href='/?tab=sections'>Explore sections →</a></div><div class='mini-sections'>");for(Inventory.Section s:Inventory.Section.values())out.append("<a href='/?tab=sections&section="+s.name()+"'>"+icon(s)+"<span>"+esc(s.label)+"</span><small>Section "+s.name()+"</small></a>");return out+"</div></section>";}
@@ -91,40 +92,65 @@ public final class FreshTrack {
     static String pill(String f,String label,String selected){return "<a class='pill "+(f.equals(selected)?"selected":"")+"' href='/?tab=alerts&filter="+f+"'>"+label+"</a>";}
     static Map<String,String> toMap(Inventory.Batch b){return Map.of("id",b.id(),"product",b.product(),"quantity",String.valueOf(b.quantity()),"expires",b.expires().toString(),"shelf",b.shelf(),"estimated",b.estimated()?"yes":"no");}
     static String hidden(String name,String value){return "<input type='hidden' name='"+name+"' value='"+esc(value)+"'>";}
-    static String form(Map<String,String> p,String action,String back){boolean edit=action.equals("edit");StringBuilder x=new StringBuilder(heading(edit?"Edit batch":"Add batch","Each batch is one independent Min-Heap node.",btn("/?tab="+back,"Back")));x.append("<section class='panel form-panel'><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",action)+hidden("back",back)+"<div class='form-grid'><label>Batch ID<input name='id' required maxlength='30' pattern='[A-Za-z0-9\\-]+' placeholder='e.g. A-031' value='"+esc(p.getOrDefault("id",""))+"' "+(edit?"readonly":"")+"></label><label>Product<select name='product' required><option value=''>Choose product</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(String product:s.products)x.append(option(product,product,p.getOrDefault("product","")));x.append("</optgroup>");}x.append("</select></label><label>Quantity<input name='quantity' type='number' min='1' max='1000000' required value='"+esc(p.getOrDefault("quantity",""))+"'></label><label>Expiration date<input name='expires' type='date' required value='"+esc(p.getOrDefault("expires",LocalDate.now().plusDays(1).toString()))+"'></label><label>Storage shelf<select name='shelf' required><option value=''>Choose matching section shelf</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(int i=1;i<=3;i++)x.append(option(s.name()+i,s.name()+i,p.getOrDefault("shelf","")));x.append("</optgroup>");}x.append("</select><small>Must belong to the product's section.</small></label><label>Date source<select name='estimated'>"+option("no","Printed expiration date",p.getOrDefault("estimated","no"))+option("yes","Staff-estimated spoilage date",p.getOrDefault("estimated","no"))+"</select></label></div><div class='form-actions'><button type='submit'>"+(edit?"Save changes":"Add batch")+"</button><a class='subtle' href='/?tab="+back+"'>Cancel</a></div></form></section>");return x.toString();}
-    static String confirm(Inventory.Batch b,boolean minimum,String back){return heading(minimum?"Remove minimum":"Remove batch","Confirm that this batch has been sold, discarded or otherwise removed from stock.",btn("/?tab="+back,"Cancel"))+"<section class='panel form-panel'><div class='product-cell'>"+icon(b.section())+"<div><h2>"+esc(b.product())+"</h2><p>"+b.id()+" · "+place(b)+" · "+b.quantity()+" units</p>"+status(b)+"</div></div><p class='muted'>This permanently removes the batch and restores the Min-Heap property. It does not just dismiss an alert.</p><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",minimum?"removeMin":"remove")+hidden("back",back)+hidden("id",b.id())+"<button class='danger' type='submit'>Confirm removal</button></form></section>";}
+    static String form(Map<String,String> p,String action,String back){boolean edit=action.equals("edit");StringBuilder x=new StringBuilder(heading(edit?"Edit batch":"Add batch","Each batch is one independent Min-Heap node.",btn(returnUrl(back),"Back")));x.append("<section class='panel form-panel'><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",action)+hidden("back",back)+"<div class='form-grid'><label>Batch ID<input name='id' required maxlength='30' pattern='[A-Za-z0-9\\-]+' placeholder='e.g. A-031' value='"+esc(p.getOrDefault("id",""))+"' "+(edit?"readonly":"")+"></label><label>Product<select name='product' required><option value=''>Choose product</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(String product:s.products)x.append(option(product,product,p.getOrDefault("product","")));x.append("</optgroup>");}x.append("</select></label><label>Quantity<input name='quantity' type='number' min='1' max='1000000' required value='"+esc(p.getOrDefault("quantity",""))+"'></label><label>Expiration date<input name='expires' type='date' required value='"+esc(p.getOrDefault("expires",LocalDate.now().plusDays(1).toString()))+"'></label><label>Storage shelf<select name='shelf' required><option value=''>Choose matching section shelf</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(int i=1;i<=3;i++)x.append(option(s.name()+i,s.name()+i,p.getOrDefault("shelf","")));x.append("</optgroup>");}x.append("</select><small>Must belong to the product's section.</small></label><label>Date source<select name='estimated'>"+option("no","Printed expiration date",p.getOrDefault("estimated","no"))+option("yes","Staff-estimated spoilage date",p.getOrDefault("estimated","no"))+"</select></label></div><div class='form-actions'><button type='submit'>"+(edit?"Save changes":"Add batch")+"</button><a class='subtle' href='"+returnUrl(back)+"'>Cancel</a></div></form></section>");return x.toString();}
+    static String confirm(Inventory.Batch b,boolean minimum,String back){return heading(minimum?"Remove minimum":"Remove batch","Confirm that this batch has been sold, discarded or otherwise removed from stock.",btn(returnUrl(back),"Cancel"))+"<section class='panel form-panel'><div class='product-cell'>"+icon(b.section())+"<div><h2>"+esc(b.product())+"</h2><p>"+b.id()+" · "+place(b)+" · "+b.quantity()+" units</p>"+status(b)+"</div></div><p class='muted'>This permanently removes the batch and restores the Min-Heap property. It does not just dismiss an alert.</p><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",minimum?"removeMin":"remove")+hidden("back",back)+hidden("id",b.id())+"<button class='danger' type='submit'>Confirm removal</button></form></section>";}
+    private static final String LIVE_HEAP_URL = "/?tab=heap&view=live";
+
+    private static String returnUrl(String tab) {
+        return tab.equals("heap") ? LIVE_HEAP_URL : "/?tab=" + tab;
+    }
+
     String heap(Map<String,String> q) {
         String mode = q.getOrDefault("mode", "");
         if (mode.equals("add")) return form(Map.of(), "add", "heap");
         if (mode.equals("removeMin") && inventory.peek() != null) {
             return confirm(inventory.peek(), true, "heap");
         }
-        String rawDate = q.getOrDefault("expires", "");
-        LocalDate expiration;
-        try {
-            expiration = rawDate.isEmpty() ? null : LocalDate.parse(rawDate);
-        } catch (DateTimeException ex) {
-            return heading("Min-Heap", "Choose a valid expiration date.", btn("/?tab=heap", "Back to heap"));
-        }
         String search = q.getOrDefault("q", "").trim();
-        return heading("Min-Heap", "Array-backed binary heap, prioritized by expiration date.", "")
-                + "<section class='panel'><form id='heap-date-filter' class='filters' method='get' action='/'>"
-                + hidden("tab", "heap")
-                + "<label>Expiration date<input name='expires' type='date' value='" + rawDate + "'></label>"
-                + "<button type='submit'>Apply filter</button>"
-                + "<a id='heap-clear-filter' class='subtle' href='/?tab=heap'>Clear filter</a></form>"
-                + "<p id='heap-filter-status' class='muted' role='status'></p></section>"
-                + heapView(expiration, search, mode)
+        if ("live".equals(q.get("view"))) {
+            return heading("Live Min-Heap", "Changes made here affect inventory.", btn("/?tab=heap", "Open demo clock"))
+                    + heapView(null, search, mode, "");
+        }
+
+        LocalDate demoDate;
+        String clock;
+        try {
+            String requestedDate = q.get("demoDate");
+            demoDate = requestedDate == null ? LocalDate.now() : LocalDate.parse(requestedDate);
+            clock = demoClock(demoDate);
+        } catch (DateTimeException ex) {
+            return heading("Min-Heap", "The demo date is outside the supported range.", btn("/?tab=heap", "Reset to today"));
+        }
+        return heading("Min-Heap", "Simulate expiration dates without changing inventory.", btn(LIVE_HEAP_URL, "Open live heap"))
+                + "<p id='heap-clock-status' class='visually-hidden' role='status'></p>"
+                + heapView(demoDate, search, mode, clock)
                 + "<script src='/heap.js' defer></script>";
     }
 
-    private String heapView(LocalDate expiration, String search, String mode) {
-        boolean filtered = expiration != null;
+    private static String demoClock(LocalDate date) {
+        return "<section class='panel'><div class='panel-heading'><h2>Demo clock</h2>"
+                + "<time id='demo-date' datetime='" + date + "'>" + date.format(DATE) + "</time></div>"
+                + "<div class='clock-controls'>"
+                + clockControl("day", "+1 day", date.plusDays(1))
+                + clockControl("week", "+1 week", date.plusWeeks(1))
+                + clockControl("month", "+1 month", date.plusMonths(1))
+                + clockControl("reset", "Reset to today", null)
+                + "</div></section>";
+    }
+
+    private static String clockControl(String action, String label, LocalDate date) {
+        String url = "/?tab=heap" + (date == null ? "" : "&amp;demoDate=" + date);
+        String style = date == null ? "subtle" : "button";
+        return "<a id='clock-" + action + "' data-clock-control class='" + style + "' href='" + url + "'>" + label + "</a>";
+    }
+
+    private String heapView(LocalDate demoDate, String search, String mode, String clock) {
+        boolean demo = demoDate != null;
         List<Inventory.Batch> nodes = inventory.nodes();
-        if (filtered) {
-            List<Inventory.Batch> matching = nodes.stream()
-                    .filter(batch -> batch.expires().equals(expiration)).toList();
-            nodes = new Inventory.MinHeap<>(Inventory.PRIORITY, matching).snapshot();
+        if (demo) {
+            List<Inventory.Batch> remaining = nodes.stream()
+                    .filter(batch -> !batch.expires().isBefore(demoDate)).toList();
+            nodes = new Inventory.MinHeap<>(Inventory.PRIORITY, remaining).snapshot();
         }
         Inventory.Batch root = nodes.isEmpty() ? null : nodes.get(0);
         int found = -1;
@@ -137,40 +163,38 @@ public final class FreshTrack {
             }
         }
 
-        StringBuilder view = new StringBuilder("<div id='heap-view'>");
-        if (filtered) {
-            view.append("<div class='heading'><div><h2>Filtered heap</h2><p>Expiring on ")
-                    .append(expiration.format(DATE)).append("</p></div></div>");
-        }
+        StringBuilder view = new StringBuilder("<div id='heap-view'>").append(clock);
         if (root != null) {
             view.append("<section class='panel root-banner'>").append(icon(root.section()))
                     .append("<div class='grow'><small>ROOT · EARLIEST EXPIRATION</small><h2>")
                     .append(esc(root.product())).append("</h2><span>").append(root.id())
                     .append(" · ").append(date(root)).append(" · ").append(place(root))
-                    .append("</span></div>").append(status(root)).append("</section>");
+                    .append("</span></div>").append(demo
+                            ? status(java.time.temporal.ChronoUnit.DAYS.between(demoDate, root.expires()))
+                            : status(root)).append("</section>");
         }
         view.append("<div class='heap-grid'><section class='panel'><div class='panel-heading'>")
                 .append("<h2>Heap visualization</h2><span class='muted' id='heap-node-count'>")
                 .append(nodes.size()).append(" nodes</span></div>");
         if (nodes.isEmpty()) {
-            view.append("<p class='empty'>").append(filtered ? "No batches expire on this date."
+            view.append("<p class='empty'>").append(demo ? "No batches remain on this demo date."
                     : "Heap is empty. Insert a batch to begin.").append("</p>");
         } else {
-            appendHeapTree(view, nodes, found);
+            appendHeapTree(view, nodes, found, demoDate);
         }
 
-        String heapUrl = "/?tab=heap" + (filtered ? "&expires=" + expiration : "");
+        String heapUrl = demo ? "/?tab=heap&demoDate=" + demoDate : LIVE_HEAP_URL;
         view.append("</section><section class='panel operations'><h2>Heap operations</h2>");
-        if (filtered) {
-            view.append("<p class='muted'>Clear the date filter to insert or remove batches in the live heap.</p>");
+        if (demo) {
+            view.append("<p class='muted'>Use the live heap to insert or remove inventory batches.</p>");
         } else {
-            view.append("<a class='operation' href='/?tab=heap&mode=add'><strong>+ Insert batch</strong>"
+            view.append("<a class='operation' href='/?tab=heap&amp;view=live&amp;mode=add'><strong>+ Insert batch</strong>"
                     + "<small>Heapify-up · O(log n)</small></a>");
         }
         view.append("<a class='operation' href='").append(esc(heapUrl + "&mode=peek"))
                 .append("'><strong>Peek minimum</strong><small>Read root · O(1)</small></a>");
-        if (!filtered && root != null) {
-            view.append("<a class='operation danger-text' href='/?tab=heap&mode=removeMin'>"
+        if (!demo && root != null) {
+            view.append("<a class='operation danger-text' href='/?tab=heap&amp;view=live&amp;mode=removeMin'>"
                     + "<strong>Remove minimum</strong><small>Heapify-down · O(log n)</small></a>");
         }
         if (mode.equals("peek")) {
@@ -178,7 +202,7 @@ public final class FreshTrack {
                     : "Root: " + esc(root.product()) + " (" + root.id() + "). No nodes moved.").append("</p>");
         }
         view.append("<form method='get' class='heap-search'>").append(hidden("tab", "heap"));
-        if (filtered) view.append(hidden("expires", expiration.toString()));
+        view.append(demo ? hidden("demoDate", demoDate.toString()) : hidden("view", "live"));
         view.append("<label>Search by batch ID<input name='q' placeholder='e.g. A-001' value='")
                 .append(esc(search)).append("' required></label><button type='submit'>Search heap</button>"
                     + "<small class='muted'>Linear search · O(n)</small></form>");
@@ -194,14 +218,16 @@ public final class FreshTrack {
             view.append("<div class='array-item ").append(i == found ? "found" : "")
                     .append("'><small>Index ").append(i).append("</small>").append(icon(batch.section()))
                     .append("<strong>").append(batch.id()).append("</strong><span>")
-                    .append(batch.expires().format(HEAP_DATE)).append("</span></div>");
+                    .append(batch.expires().format(HEAP_DATE)).append("</span>");
+            if (batch.expires().equals(demoDate)) view.append(status(0));
+            view.append("</div>");
         }
         return view.append("</div></section></div>").toString();
     }
 
     private static final DateTimeFormatter HEAP_DATE = DateTimeFormatter.ofPattern("MMM d");
 
-    private static void appendHeapTree(StringBuilder view, List<Inventory.Batch> nodes, int found) {
+    private static void appendHeapTree(StringBuilder view, List<Inventory.Batch> nodes, int found, LocalDate demoDate) {
         int visible = Math.min(nodes.size(), 15);
         int height = visible > 7 ? 330 : visible > 3 ? 250 : visible > 1 ? 170 : 90;
         view.append("<div class='tree-scroll'><div class='tree' style='height:").append(height)
@@ -214,13 +240,17 @@ public final class FreshTrack {
         view.append("</svg>");
         for (int i = 0; i < visible; i++) {
             Inventory.Batch batch = nodes.get(i);
-            view.append("<div class='node ").append(i == 0 ? "root " : "").append(i == found ? "found" : "")
+            boolean dueToday = batch.expires().equals(demoDate);
+            view.append("<div class='node ").append(i == 0 ? "root " : "").append(i == found ? "found " : "")
+                    .append(dueToday ? "due-today" : "")
                     .append("' data-batch-id='").append(batch.id()).append("' style='left:").append(px(i) / 8.0)
                     .append("%;top:").append(py(i)).append("px' title='")
                     .append(esc(batch.id() + " · " + batch.product() + " · " + batch.expires())).append("'>")
                     .append(icon(batch.section())).append("<div><strong>").append(esc(batch.product()))
                     .append("</strong><small>").append(batch.expires().format(HEAP_DATE)).append(" · ")
-                    .append(batch.shelf()).append("</small></div></div>");
+                    .append(batch.shelf()).append("</small>");
+            if (dueToday) view.append("<small class='due-label'>Expires today</small>");
+            view.append("</div></div>");
         }
         view.append("</div></div><p class='muted small'>Root is the minimum. Siblings are not necessarily sorted. Showing first ")
                 .append(visible).append(" of ").append(nodes.size()).append(" nodes; the full array is below.</p>");
@@ -229,10 +259,7 @@ public final class FreshTrack {
     static double px(int i){int l=31-Integer.numberOfLeadingZeros(i+1);int offset=i-((1<<l)-1);return 800.0*(offset+.5)/(1<<l);}
     static int py(int i){return 40+(31-Integer.numberOfLeadingZeros(i+1))*80;}
     private static final String HEAP_SCRIPT = """
-        const filter = document.querySelector('#heap-date-filter');
-        const picker = filter.elements.expires;
-        const clear = document.querySelector('#heap-clear-filter');
-        const status = document.querySelector('#heap-filter-status');
+        const status = document.querySelector('#heap-clock-status');
         const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
         let request;
 
@@ -280,7 +307,7 @@ public final class FreshTrack {
             }
         }
 
-        async function loadHeap(url, addHistory) {
+        async function loadHeap(url, controlId) {
             request?.abort();
             const controller = new AbortController();
             request = controller;
@@ -294,43 +321,40 @@ public final class FreshTrack {
                 if (!next) throw new Error('Missing heap view');
                 if (controller.signal.aborted) return;
 
+                const restoreFocus = document.activeElement?.id === controlId;
                 replaceHeap(next);
-                picker.value = url.searchParams.get('expires') ?? '';
-                if (addHistory && url.href !== location.href) history.pushState(null, '', url);
-                const empty = next.querySelector('.empty');
-                status.textContent = empty?.textContent
-                    ?? `${picker.value ? 'Filtered heap' : 'Full heap'} · ${next.querySelector('#heap-node-count').textContent}`;
-            } catch (error) {
+                if (restoreFocus) document.getElementById(controlId)?.focus({preventScroll: true});
+                if (controlId && url.href !== location.href) history.pushState(null, '', url);
+                const date = next.querySelector('#demo-date').textContent;
+                const summary = next.querySelector('.empty') ?? next.querySelector('#heap-node-count');
+                status.textContent = `Demo date: ${date} · ${summary.textContent}`;
+            } catch {
                 if (controller.signal.aborted) return;
-                if (!addHistory) {
+                if (!controlId) {
                     location.reload();
                     return;
                 }
-                picker.value = new URL(location.href).searchParams.get('expires') ?? '';
-                status.textContent = 'Could not update the heap. Try applying the filter again.';
+                status.textContent = 'Could not update the demo clock. Try again.';
             } finally {
                 if (request === controller) current.removeAttribute('aria-busy');
             }
         }
 
-        filter.addEventListener('submit', event => {
+        document.addEventListener('click', event => {
+            const control = event.target.closest('[data-clock-control]');
+            if (!control || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
-            const url = new URL(filter.action);
-            url.search = new URLSearchParams(new FormData(filter));
-            if (!picker.value) url.searchParams.delete('expires');
-            loadHeap(url, true);
+            loadHeap(new URL(control.href), control.id);
         });
-        picker.addEventListener('change', () => filter.requestSubmit());
-        clear.addEventListener('click', event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            loadHeap(new URL(clear.href), true);
-        });
-        window.addEventListener('popstate', () => loadHeap(new URL(location.href), false));
+        window.addEventListener('popstate', () => loadHeap(new URL(location.href)));
         """;
 
     static final String CSS="""
         :root{--ink:#18251f;--muted:#637269;--green:#24764b;--green-dark:#195c39;--line:#e1e9e3;--bg:#f7f9f7;--white:#fff;--sidebar:#f0f6f0}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;min-height:100vh}a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #86c6a0;outline-offset:2px}aside{position:sticky;top:0;height:100vh;width:224px;flex:0 0 224px;background:var(--sidebar);border-right:1px solid var(--line);padding:30px 16px;display:flex;flex-direction:column}.brand{display:flex;align-items:center;gap:10px;color:var(--green-dark);font-size:23px;font-weight:750;letter-spacing:-.8px;margin:0 6px 44px}.brand svg{width:36px;height:36px;flex:none}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.1px}.brand:hover{text-decoration:none}nav{display:grid;gap:7px}.nav{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:9px;color:#45564b;font-weight:550}.nav:hover{background:#e3eee5;text-decoration:none}.nav.active{background:#dceee0;color:#17643a;font-weight:700}.nav-icon{width:21px;height:21px;flex:none}.aside-foot{margin-top:auto;padding:18px 10px;color:#6c7d71;font-size:11px;letter-spacing:1px}.aside-foot span{letter-spacing:0;color:#344b3b;font-size:13px}main{min-width:0;flex:1}header{height:65px;padding:0 34px;display:flex;align-items:center;gap:22px;background:white;border-bottom:1px solid var(--line);font-size:13px}header .date{margin-left:auto;color:var(--muted)}.operator{font-weight:600;border-left:1px solid var(--line);padding-left:20px}.content{max-width:1500px;margin:auto;padding:32px 34px 48px}.heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}.heading h1{font-size:32px;letter-spacing:-1.3px;line-height:1.2;margin:0 0 7px;font-weight:750}.heading p{margin:0;color:var(--muted)}h2{font-size:18px;line-height:1.3;margin:0;letter-spacing:-.35px}p{margin:10px 0}button,.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;background:var(--green);color:white;min-height:42px;padding:10px 17px;font:600 14px system-ui;cursor:pointer;white-space:nowrap}button:hover,.button:hover{background:var(--green-dark);text-decoration:none}button.danger{background:#a43737}.muted{color:var(--muted)}.small,small{font-size:12px}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:22px}.stat{padding:18px 20px;border:1px solid var(--line);background:white;border-radius:12px;min-height:100px}.stat span{display:block;font-size:13px;color:var(--muted)}.stat strong{display:block;color:#235e3d;font-size:32px;line-height:1.2;margin-top:7px;font-weight:730}.stat.yellow{background:#fffbf1;border-color:#f1e8d3}.stat.yellow strong{color:#95610d}.stat.red{background:#fdf6f6;border-color:#f2e1e1}.stat.red strong{color:#a54141}.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0;margin-bottom:18px}.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.panel-heading a,.panel-heading .muted{font-size:12px}.dashboard-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}.priority{background:#fcfefc;border-color:#d9e8dc}.priority-inner{display:flex;align-items:center;gap:24px;padding:8px 0 15px}.section-icon{width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;flex:none}.section-icon svg{width:75%;height:75%}.hero-icon .section-icon{width:124px;height:124px;border-radius:20px}.product-title{font-size:24px;line-height:1.2;margin-bottom:9px}.status{display:inline-flex;align-items:center;white-space:nowrap;padding:4px 9px;border-radius:6px;font-size:12px;font-weight:650}.status.warn{background:#fff2d8;color:#8c5a0c}.status.one-day{background:#fce8e8;color:#a32c31}.status.expired,.notice.expired{background:#f0f1f2;color:#49525a;border-color:#dde0e3}.status.good{background:#e8f3e9;color:#286b3e}dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;font-size:13px;margin:15px 0 0}dt{color:var(--muted)}dd{margin:0;font-weight:550}.panel-footer{padding-top:13px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}.list-row{display:flex;gap:11px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.list-row:last-child{border-bottom:0}.list-row strong,.product-cell strong{display:block;font-size:14px}.list-row small,.product-cell small{display:block;color:var(--muted)}.grow{flex:1;min-width:0}.mini-sections{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.mini-sections a{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:14px 6px;color:var(--ink);text-align:center;font-size:12px;font-weight:600}.mini-sections small{font-weight:400;color:var(--muted)}.section-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.section-card{display:block;color:var(--ink);margin:0;padding:23px;transition:border-color .15s}.section-card:hover{border-color:#79ab87;text-decoration:none}.section-card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.section-card-top .section-icon{width:62px;height:62px}.section-card p{color:var(--muted);font-size:13px;min-height:42px}.section-meta{border-top:1px solid var(--line);padding-top:15px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px}.urgent{color:#986313;font-weight:650}.shelf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.shelf{display:flex;flex-direction:column}.shelf span{color:var(--muted)}.filters{display:flex;align-items:end;gap:12px;margin-bottom:21px;flex-wrap:wrap}.filters label{min-width:145px}.filters label.grow{min-width:210px}label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650}label small{font-weight:400;color:var(--muted)}input,select{width:100%;height:42px;border:1px solid #d8e2da;border-radius:7px;padding:9px 12px;background:#fff;color:var(--ink);font:14px system-ui}input[readonly]{background:#f0f3f0;color:var(--muted)}.subtle{display:inline-flex;align-items:center;min-height:42px;font-size:13px;font-weight:600}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:13px}thead{background:#f0f5f1;color:#45574b}th{font-weight:650;padding:12px 10px}td{border-bottom:1px solid #edf0ed;padding:12px 10px}tr:last-child td{border-bottom:0}.product-cell{display:flex;align-items:center;gap:10px}.actions a{font-weight:600;font-size:12px;margin-right:9px}.danger-text{color:#a43737!important}.table-footer{font-size:12px;color:var(--muted);padding-top:14px;border-top:1px solid var(--line)}.empty{padding:30px;color:var(--muted);text-align:center}.notice{border:1px solid #cee5d3;background:#eef7ef;color:#285d39;padding:13px 16px;border-radius:9px;margin:0 0 18px;font-size:13px}.notice.error{border-color:#f1c8c8;background:#fff0f0;color:#8f2929}.notice.caution{border-color:#eddcb3;background:#fff8e7;color:#80580c}.notice a{font-weight:650}.form-panel{max-width:800px;padding:26px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.form-actions{display:flex;gap:17px;border-top:1px solid var(--line);padding-top:20px;margin-top:24px}.pills{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:18px}.pill{border:1px solid var(--line);background:white;color:#45574b;padding:8px 15px;border-radius:8px;font-size:13px;font-weight:600}.pill.selected{background:#dceee0;color:#17643a;border-color:#cae2d0}.root-banner{display:flex;align-items:center;gap:16px;background:#f3f9f3}.root-banner .section-icon{width:64px;height:64px}.root-banner small{font-size:10px;letter-spacing:1px;color:#53775d;font-weight:700}.root-banner h2{font-size:24px;margin:3px 0}.root-banner .grow>span{font-size:13px;color:var(--muted)}.heap-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}.tree-scroll{overflow-x:auto}.tree{position:relative;min-width:800px;margin:5px auto}.tree-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.tree-lines line{stroke:#a8bbaa;stroke-width:1.6}.node{position:absolute;transform:translate(-50%,-50%);width:96px;min-height:55px;padding:5px 4px;border-radius:8px;border:1px solid #cdded0;background:#f7faf7;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}.node .section-icon{width:24px;height:24px;border-radius:5px}.node strong{display:block;font-size:10px;line-height:1.2;max-width:88px;overflow-wrap:anywhere}.node small{display:block;font-size:9px;color:var(--muted)}.node.root{background:#dff0e1;border:2px solid #4a9a62}.found{outline:2px solid #d69a2d!important;outline-offset:1px}.operations h2{margin-bottom:16px}.operation{display:block;background:#f1f6f1;border:1px solid #e3ebe3;border-radius:9px;padding:13px;margin:9px 0}.operation strong,.operation small{display:block}.operation small{color:var(--muted);margin-top:2px}.heap-search{display:flex;flex-direction:column;gap:10px;margin-top:18px}.operations .notice{margin:12px 0 0}.array{display:flex;flex-wrap:wrap;gap:8px}.array-item{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:76px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}.array-item small{color:var(--muted);font-size:10px}.array-item .section-icon{width:25px;height:25px;border-radius:5px}
+        .clock-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+        .node.due-today{background:#fff2d8;border:2px solid #b37b21}
+        .node .due-label{color:#80580c;font-weight:700}
+        .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
         @media(max-width:1120px){aside{width:190px;flex-basis:190px;padding-inline:12px}.content{padding:25px 22px}.dashboard-grid,.heap-grid{grid-template-columns:1fr}.operations{display:block}.section-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.hero-icon .section-icon{width:100px;height:100px}}
         @media(max-width:680px){body{display:block}aside{width:100%;height:auto;position:static;padding:13px}.brand{margin:0 0 12px;font-size:20px}nav{display:flex;overflow:auto;gap:3px}.nav{font-size:12px;padding:9px;white-space:nowrap;gap:5px}.nav-icon{width:16px;height:16px}.aside-foot{display:none}header{height:48px;padding:0 14px;gap:10px;font-size:11px}.operator{padding-left:8px}.content{padding:20px 12px}.heading{align-items:flex-start;flex-wrap:wrap}.heading h1{font-size:27px}.stats{grid-template-columns:repeat(2,1fr);gap:9px}.stat{padding:12px}.panel{padding:14px}.mini-sections{grid-template-columns:repeat(3,1fr)}.section-grid,.form-grid{grid-template-columns:1fr}.hero-icon .section-icon{width:72px;height:72px}.priority-inner{gap:13px}.product-title{font-size:20px}.root-banner{flex-wrap:wrap}.shelf-grid{gap:6px}.filters label{flex:1}.table-wrap{max-width:100%}}
         """;
