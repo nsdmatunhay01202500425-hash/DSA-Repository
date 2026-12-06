@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -12,6 +13,7 @@ import java.util.stream.Collectors;
 public final class FreshTrack {
     static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("MMM d, uuuu",Locale.ENGLISH);
     static final String TOKEN=UUID.randomUUID().toString();
+    private static final String DEMO_DATE_COOKIE = "freshtrackDemoDate";
     private final Inventory inventory;
     FreshTrack(Inventory inventory){this.inventory=inventory;}
     public static void main(String[] args) throws Exception {
@@ -29,6 +31,7 @@ public final class FreshTrack {
             if(path.equals("/style.css")){send(ex,200,"text/css",CSS);return;}
             if(path.equals("/heap.js")){send(ex,200,"text/javascript",HEAP_SCRIPT);return;}
             if(path.equals("/favicon.ico")){ex.sendResponseHeaders(204,-1);return;}
+            LocalDate effectiveDate = effectiveDate(ex);
             if(ex.getRequestMethod().equals("POST")){
                 if(!path.equals("/action")){send(ex,404,"text/plain","Not found");return;}
                 byte[] data=ex.getRequestBody().readNBytes(16385);if(data.length>16384){send(ex,413,"text/plain","Request too large");return;}
@@ -45,16 +48,69 @@ public final class FreshTrack {
                         default -> throw new IllegalArgumentException("Unknown operation.");
                     };
                     redirect(ex,returnUrl(back)+"&notice="+url(message));
-                }catch(IllegalArgumentException|DateTimeException e){send(ex,400,"text/html",page(back,"<div class='notice error'>"+esc(e.getMessage())+"</div>"+(action.equals("add")||action.equals("edit")?form(p,action,back):"<a class='button' href='"+returnUrl(back)+"'>Return</a>")));}
-                catch(IOException e){send(ex,500,"text/html",page(back,"<div class='notice error'>Unable to save inventory. Your changes were not applied.</div><a class='button' href='"+returnUrl(back)+"'>Return</a>"));}return;
+                }catch(IllegalArgumentException|DateTimeException e){send(ex,400,"text/html",page(back,effectiveDate,"<div class='notice error'>"+esc(e.getMessage())+"</div>"+(action.equals("add")||action.equals("edit")?form(p,action,back):"<a class='button' href='"+returnUrl(back)+"'>Return</a>")));}
+                catch(IOException e){send(ex,500,"text/html",page(back,effectiveDate,"<div class='notice error'>Unable to save inventory. Your changes were not applied.</div><a class='button' href='"+returnUrl(back)+"'>Return</a>"));}return;
             }
             if(!ex.getRequestMethod().equals("GET")){send(ex,405,"text/plain","Method not allowed");return;}
             if(!path.equals("/")){send(ex,404,"text/plain","Not found");return;}
             String tab=q.getOrDefault("tab","dashboard");if(!List.of("dashboard","inventory","sections","heap","alerts").contains(tab))tab="dashboard";
-            String content=switch(tab){case "inventory" -> inventoryPage(q);case "sections" -> sections(q);case "heap" -> heap(q);case "alerts" -> alerts(q);default -> dashboard();};
-            String notice=q.getOrDefault("notice","");send(ex,200,"text/html",page(tab,(notice.isBlank()?"":"<div class='notice' role='status'>"+esc(notice)+"</div>")+content));
+            if (tab.equals("heap") && q.containsKey("demoDate")) {
+                updateDemoDate(ex, q);
+                return;
+            }
+            String content = switch (tab) {
+                case "inventory" -> inventoryPage(q, effectiveDate);
+                case "sections" -> sections(q, effectiveDate);
+                case "heap" -> heap(q, effectiveDate);
+                case "alerts" -> alerts(q, effectiveDate);
+                default -> dashboard(effectiveDate);
+            };
+            String notice=q.getOrDefault("notice","");send(ex,200,"text/html",page(tab,effectiveDate,(notice.isBlank()?"":"<div class='notice' role='status'>"+esc(notice)+"</div>")+content));
         }catch(IllegalArgumentException e){send(ex,400,"text/plain","Invalid request.");}finally{ex.close();}
     }
+    private static LocalDate effectiveDate(HttpExchange ex) {
+        String prefix = DEMO_DATE_COOKIE + "=";
+        String cookies = ex.getRequestHeaders().getFirst("Cookie");
+        if (cookies != null) {
+            for (String cookie : cookies.split(";")) {
+                String entry = cookie.trim();
+                if (entry.startsWith(prefix)) {
+                    LocalDate date = parseDemoDate(entry.substring(prefix.length()));
+                    if (date != null) return date;
+                }
+            }
+        }
+        return LocalDate.now();
+    }
+
+    private static LocalDate parseDemoDate(String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeException ex) {
+            return null;
+        }
+    }
+
+    private static void updateDemoDate(HttpExchange ex, Map<String,String> query) throws IOException {
+        String requestedDate = query.remove("demoDate");
+        String cookie = DEMO_DATE_COOKIE + "=";
+        if (requestedDate.equals("today")) {
+            cookie += "; Max-Age=0";
+        } else {
+            LocalDate date = parseDemoDate(requestedDate);
+            if (date == null) {
+                send(ex, 400, "text/plain", "Invalid demo date.");
+                return;
+            }
+            cookie += date;
+        }
+        ex.getResponseHeaders().add("Set-Cookie", cookie + "; Path=/; HttpOnly; SameSite=Lax");
+        String destination = query.entrySet().stream()
+                .map(entry -> url(entry.getKey()) + "=" + url(entry.getValue()))
+                .collect(Collectors.joining("&", "/?", ""));
+        redirect(ex, destination);
+    }
+
     static Inventory.Batch batch(Map<String,String> p,String id){return new Inventory.Batch(id,p.getOrDefault("product",""),Integer.parseInt(p.getOrDefault("quantity","0")),LocalDate.parse(p.getOrDefault("expires","")),p.getOrDefault("shelf",""),"yes".equals(p.get("estimated")));}
     static Map<String,String> params(String raw){Map<String,String> m=new LinkedHashMap<>();if(raw!=null)for(String part:raw.split("&")){String[] a=part.split("=",2);m.put(URLDecoder.decode(a[0],StandardCharsets.UTF_8),a.length==2?URLDecoder.decode(a[1],StandardCharsets.UTF_8):"");}return m;}
     static String url(String s){return URLEncoder.encode(s,StandardCharsets.UTF_8);}
@@ -71,60 +127,57 @@ public final class FreshTrack {
     };return "<span class='section-icon' style='background:"+s.color+"' aria-label='"+esc(s.label)+" section icon'><svg viewBox='0 0 64 64' aria-hidden='true'>"+drawing+"</svg></span>";}
     static String navIcon(String t){return switch(t){case "dashboard"->"<path d='m3 10 9-7 9 7v10h-6v-6H9v6H3z'/>";case "inventory"->"<path d='m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 5 9-5M12 12v9'/>";case "sections"->"<rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/>";case "heap"->"<circle cx='12' cy='5' r='3'/><circle cx='5' cy='19' r='3'/><circle cx='19' cy='19' r='3'/><path d='M10 8 6 16m8-8 4 8'/>";default->"<path d='M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4'/>";};}
     static String svgNav(String t){return "<svg class='nav-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round' aria-hidden='true'>"+navIcon(t)+"</svg>";}
-    static String page(String tab,String content){StringBuilder nav=new StringBuilder();String[][] tabs={{"dashboard","Dashboard"},{"inventory","Inventory"},{"sections","Sections"},{"heap","Min-Heap"},{"alerts","Alerts"}};for(String[] t:tabs)nav.append("<a class='nav "+(t[0].equals(tab)?"active":"")+"' "+(t[0].equals(tab)?"aria-current='page'":"")+" href='/?tab="+t[0]+"'>"+svgNav(t[0])+t[1]+"</a>");return "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>FreshTrack | Grocery inventory</title><link rel='stylesheet' href='/style.css'></head><body><aside><a class='brand' href='/'><svg viewBox='0 0 36 36' aria-hidden='true'><path fill='#32955e' d='M6 30C0 13 15 4 32 4c0 17-10 29-24 26z'/><path d='M6 31 25 12' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg><span>FreshTrack<small>Grocery inventory</small></span></a><nav aria-label='Main navigation'>"+nav+"</nav><div class='aside-foot'>LOCAL WORKSPACE<br><span>IC 217 · Min-Heap</span></div></aside><main><header><span class='muted'>Inventory workspace</span><span class='date'>"+LocalDate.now().format(DATE)+"</span><span class='operator'>Store operator</span></header><div class='content'>"+content+"</div></main></body></html>";}
+    static String page(String tab,LocalDate effectiveDate,String content){StringBuilder nav=new StringBuilder();String[][] tabs={{"dashboard","Dashboard"},{"inventory","Inventory"},{"sections","Sections"},{"heap","Min-Heap"},{"alerts","Alerts"}};for(String[] t:tabs)nav.append("<a class='nav "+(t[0].equals(tab)?"active":"")+"' "+(t[0].equals(tab)?"aria-current='page'":"")+" href='/?tab="+t[0]+"'>"+svgNav(t[0])+t[1]+"</a>");return "<!doctype html><html lang='en'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>FreshTrack | Grocery inventory</title><link rel='stylesheet' href='/style.css'><script src='/heap.js' defer></script></head><body><aside><a class='brand' href='/'><svg viewBox='0 0 36 36' aria-hidden='true'><path fill='#32955e' d='M6 30C0 13 15 4 32 4c0 17-10 29-24 26z'/><path d='M6 31 25 12' stroke='white' stroke-width='2.5' stroke-linecap='round'/></svg><span>FreshTrack<small>Grocery inventory</small></span></a><nav aria-label='Main navigation'>"+nav+"</nav><div class='aside-foot'>LOCAL WORKSPACE<br><span>IC 217 · Min-Heap</span></div></aside><main><header><span class='muted'>Inventory workspace</span><span class='date' id='effective-date'>Effective date <time datetime='"+effectiveDate+"'>"+effectiveDate.format(DATE)+"</time></span><span class='operator'>Store operator</span></header><div class='content'>"+content+"</div></main></body></html>";}
     static String heading(String title,String desc,String action){return "<div class='heading'><div><h1>"+esc(title)+"</h1><p>"+esc(desc)+"</p></div>"+action+"</div>";}
     static String btn(String href,String text){return "<a class='button' href='"+esc(href)+"'>"+esc(text)+"</a>";}
     static String date(Inventory.Batch b){return b.expires().format(DATE)+(b.estimated()?" <small class='muted'>(est.)</small>":"");}
-    static long days(Inventory.Batch b){return java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(),b.expires());}
+    static long days(Inventory.Batch b, LocalDate effectiveDate){return ChronoUnit.DAYS.between(effectiveDate,b.expires());}
     static String timing(long d){return d<0?"Expired "+(-d)+"d ago":d==0?"Expires today":d==1?"1 day left":d+" days left";}
-    static String status(Inventory.Batch b){return status(days(b));}
+    static String status(Inventory.Batch b, LocalDate effectiveDate){return status(days(b,effectiveDate));}
     static String status(long d){return "<span class='status "+(d<0?"expired":d==1?"one-day":d<=7?"warn":"good")+"'>"+timing(d)+"</span>";}
     static String place(Inventory.Batch b){return esc(b.section().label)+" · Shelf "+b.shelf();}
     static String stat(String label,long value,String type){return "<div class='stat "+type+"'><span>"+label+"</span><strong>"+value+"</strong></div>";}
-    String dashboard(){List<Inventory.Batch> all=inventory.ordered();List<Inventory.Batch> current=all.stream().filter(b->days(b)>=0).toList();long expired=all.stream().filter(b->days(b)<0).count();long soon=current.stream().filter(b->days(b)<=7).count();StringBuilder out=new StringBuilder(heading("Dashboard","Know what expires next and where to find it.",btn("/?tab=inventory&mode=add","+ Add batch")));out.append("<div class='stats'>"+stat("Inventory batches",all.size(),"")+stat("Expiring in 7 days",soon,"yellow")+stat("Expired batches",expired,"gray")+stat("Product types",30,"")+"</div>");if(expired>0)out.append("<div class='notice expired'>"+expired+" expired batch(es) need attention. <a href='/?tab=alerts&filter=expired'>Review expired batches →</a></div>");out.append("<div class='dashboard-grid'><section class='panel priority'><div class='panel-heading'><h2>Nearest expiring product</h2><span class='muted'>From Min-Heap</span></div>");if(current.isEmpty())out.append("<p class='empty'>No unexpired batches available.</p>");else{Inventory.Batch b=current.get(0);out.append("<div class='priority-inner'><div class='hero-icon'>"+icon(b.section())+"</div><div><h2 class='product-title'>"+esc(b.product())+"</h2>"+status(b)+"<dl><dt>Expiration</dt><dd>"+date(b)+"</dd><dt>Quantity</dt><dd>"+b.quantity()+"</dd><dt>Batch ID</dt><dd>"+b.id()+"</dd><dt>Location</dt><dd>"+place(b)+"</dd></dl></div></div><div class='panel-footer'>"+btn("/?tab=inventory&mode=edit&id="+b.id(),"View batch")+"</div>");}out.append("</section><section class='panel'><div class='panel-heading'><h2>Upcoming expirations</h2><a href='/?tab=alerts&filter=soon'>View alerts →</a></div>");for(Inventory.Batch b:current.stream().skip(1).limit(4).toList())out.append("<div class='list-row'>"+icon(b.section())+"<div class='grow'><strong>"+esc(b.product())+"</strong><small>"+place(b)+"</small></div>"+status(b)+"</div>");if(current.size()<2)out.append("<p class='empty'>No additional upcoming batches.</p>");out.append("</section></div><section class='panel section-strip'><div class='panel-heading'><h2>Store sections</h2><a href='/?tab=sections'>Explore sections →</a></div><div class='mini-sections'>");for(Inventory.Section s:Inventory.Section.values())out.append("<a href='/?tab=sections&section="+s.name()+"'>"+icon(s)+"<span>"+esc(s.label)+"</span><small>Section "+s.name()+"</small></a>");return out+"</div></section>";}
-    String inventoryPage(Map<String,String> q){String mode=q.getOrDefault("mode","");if(mode.equals("add"))return form(Map.of(),"add","inventory");if(mode.equals("edit")||mode.equals("remove")){Inventory.Batch b=inventory.find(q.getOrDefault("id",""));if(b==null)return heading("Batch not found","The batch may have been removed.",btn("/?tab=inventory","Back to inventory"));return mode.equals("edit")?form(toMap(b),"edit","inventory"):confirm(b,false,"inventory");}String search=q.getOrDefault("q","").trim();String section=q.getOrDefault("section","");String filter=q.getOrDefault("filter","");List<Inventory.Batch> list=inventory.ordered().stream().filter(b->matches(b,search,section,filter)).toList();return heading("Inventory","Manage perishable product batches and shelf locations.",btn("/?tab=inventory&mode=add","+ Add batch"))+"<section class='panel'><form class='filters' method='get'><input type='hidden' name='tab' value='inventory'><label class='grow'>Search<input name='q' placeholder='Product, batch ID or shelf' value='"+esc(search)+"'></label><label>Section<select name='section'><option value=''>All sections</option>"+sectionOptions(section)+"</select></label><label>Status<select name='filter'>"+option("","All statuses",filter)+option("soon","Expiring soon",filter)+option("expired","Expired",filter)+option("good","Good",filter)+"</select></label><button type='submit'>Search</button><a class='subtle' href='/?tab=inventory'>Clear</a></form>"+table(list,true)+"</section>";}
-    static boolean matches(Inventory.Batch b,String q,String sec,String f){String hay=(b.product()+" "+b.id()+" "+b.shelf()+" "+b.section().label).toLowerCase(Locale.ROOT);long d=days(b);return hay.contains(q.toLowerCase(Locale.ROOT))&&(sec.isEmpty()||sec.equals(b.section().name()))&&(f.isEmpty()||f.equals("soon")&&d>=0&&d<=7||f.equals("expired")&&d<0||f.equals("good")&&d>7);}
+    String dashboard(LocalDate effectiveDate){List<Inventory.Batch> all=inventory.ordered();List<Inventory.Batch> current=all.stream().filter(b->days(b,effectiveDate)>=0).toList();long expired=all.stream().filter(b->days(b,effectiveDate)<0).count();long soon=current.stream().filter(b->days(b,effectiveDate)<=7).count();StringBuilder out=new StringBuilder(heading("Dashboard","Know what expires next and where to find it.",btn("/?tab=inventory&mode=add","+ Add batch")));out.append("<div class='stats'>"+stat("Inventory batches",all.size(),"")+stat("Expiring in 7 days",soon,"yellow")+stat("Expired batches",expired,"gray")+stat("Product types",30,"")+"</div>");if(expired>0)out.append("<div class='notice expired'>"+expired+" expired batch(es) need attention. <a href='/?tab=alerts&filter=expired'>Review expired batches →</a></div>");out.append("<div class='dashboard-grid'><section class='panel priority'><div class='panel-heading'><h2>Nearest expiring product</h2><span class='muted'>From Min-Heap</span></div>");if(current.isEmpty())out.append("<p class='empty'>No unexpired batches available.</p>");else{Inventory.Batch b=current.get(0);out.append("<div class='priority-inner'><div class='hero-icon'>"+icon(b.section())+"</div><div><h2 class='product-title'>"+esc(b.product())+"</h2>"+status(b,effectiveDate)+"<dl><dt>Expiration</dt><dd>"+date(b)+"</dd><dt>Quantity</dt><dd>"+b.quantity()+"</dd><dt>Batch ID</dt><dd>"+b.id()+"</dd><dt>Location</dt><dd>"+place(b)+"</dd></dl></div></div><div class='panel-footer'>"+btn("/?tab=inventory&mode=edit&id="+b.id(),"View batch")+"</div>");}out.append("</section><section class='panel'><div class='panel-heading'><h2>Upcoming expirations</h2><a href='/?tab=alerts&filter=soon'>View alerts →</a></div>");for(Inventory.Batch b:current.stream().skip(1).limit(4).toList())out.append("<div class='list-row'>"+icon(b.section())+"<div class='grow'><strong>"+esc(b.product())+"</strong><small>"+place(b)+"</small></div>"+status(b,effectiveDate)+"</div>");if(current.size()<2)out.append("<p class='empty'>No additional upcoming batches.</p>");out.append("</section></div><section class='panel section-strip'><div class='panel-heading'><h2>Store sections</h2><a href='/?tab=sections'>Explore sections →</a></div><div class='mini-sections'>");for(Inventory.Section s:Inventory.Section.values())out.append("<a href='/?tab=sections&section="+s.name()+"'>"+icon(s)+"<span>"+esc(s.label)+"</span><small>Section "+s.name()+"</small></a>");return out+"</div></section>";}
+    String inventoryPage(Map<String,String> q, LocalDate effectiveDate){String mode=q.getOrDefault("mode","");if(mode.equals("add"))return form(Map.of(),"add","inventory");if(mode.equals("edit")||mode.equals("remove")){Inventory.Batch b=inventory.find(q.getOrDefault("id",""));if(b==null)return heading("Batch not found","The batch may have been removed.",btn("/?tab=inventory","Back to inventory"));return mode.equals("edit")?form(toMap(b),"edit","inventory"):confirm(b,false,"inventory",effectiveDate);}String search=q.getOrDefault("q","").trim();String section=q.getOrDefault("section","");String filter=q.getOrDefault("filter","");List<Inventory.Batch> list=inventory.ordered().stream().filter(b->matches(b,search,section,filter,effectiveDate)).toList();return heading("Inventory","Manage perishable product batches and shelf locations.",btn("/?tab=inventory&mode=add","+ Add batch"))+"<section class='panel'><form class='filters' method='get'><input type='hidden' name='tab' value='inventory'><label class='grow'>Search<input name='q' placeholder='Product, batch ID or shelf' value='"+esc(search)+"'></label><label>Section<select name='section'><option value=''>All sections</option>"+sectionOptions(section)+"</select></label><label>Status<select name='filter'>"+option("","All statuses",filter)+option("soon","Expiring soon",filter)+option("expired","Expired",filter)+option("good","Good",filter)+"</select></label><button type='submit'>Search</button><a class='subtle' href='/?tab=inventory'>Clear</a></form>"+table(list,true,effectiveDate)+"</section>";}
+    static boolean matches(Inventory.Batch b,String q,String sec,String f,LocalDate effectiveDate){String hay=(b.product()+" "+b.id()+" "+b.shelf()+" "+b.section().label).toLowerCase(Locale.ROOT);long d=days(b,effectiveDate);return hay.contains(q.toLowerCase(Locale.ROOT))&&(sec.isEmpty()||sec.equals(b.section().name()))&&(f.isEmpty()||f.equals("soon")&&d>=0&&d<=7||f.equals("expired")&&d<0||f.equals("good")&&d>7);}
     static String option(String value,String text,String selected){return "<option value='"+esc(value)+"'"+(value.equals(selected)?" selected":"")+">"+esc(text)+"</option>";}
     static String sectionOptions(String selected){StringBuilder x=new StringBuilder();for(Inventory.Section s:Inventory.Section.values())x.append(option(s.name(),s.name()+" · "+s.label,selected));return x.toString();}
-    static String table(List<Inventory.Batch> list,boolean actions){StringBuilder t=new StringBuilder("<div class='table-wrap'><table><thead><tr><th>Product / Batch</th><th>Section</th><th>Quantity</th><th>Expiration</th><th>Shelf</th><th>Status</th>"+(actions?"<th>Actions</th>":"")+"</tr></thead><tbody>");for(Inventory.Batch b:list)t.append("<tr><td><div class='product-cell'>"+icon(b.section())+"<div><strong>"+esc(b.product())+"</strong><small>"+b.id()+"</small></div></div></td><td>"+esc(b.section().label)+"</td><td>"+b.quantity()+"</td><td>"+date(b)+"</td><td>"+b.shelf()+"</td><td>"+status(b)+"</td>"+(actions?"<td class='actions'><a href='/?tab=inventory&mode=edit&id="+b.id()+"'>Edit</a><a class='danger-text' href='/?tab=inventory&mode=remove&id="+b.id()+"'>Remove</a></td>":"")+"</tr>");if(list.isEmpty())t.append("<tr><td colspan='"+(actions?7:6)+"' class='empty'>No matching batches.</td></tr>");return t+"</tbody></table></div><div class='table-footer'>"+list.size()+" batch(es)</div>";}
-    String sections(Map<String,String> q){String selection=q.getOrDefault("section","");List<Inventory.Batch> all=inventory.ordered();if(!selection.isEmpty()){Inventory.Section s;try{s=Inventory.Section.valueOf(selection);}catch(IllegalArgumentException e){return heading("Section not found","Choose a valid section.",btn("/?tab=sections","Back"));}List<Inventory.Batch> rows=all.stream().filter(b->b.section()==s).toList();StringBuilder x=new StringBuilder(heading(s.label,"Section "+s.name()+" · "+s.storage+" · 5 catalog products",btn("/?tab=sections","All sections")));x.append("<div class='shelf-grid'>");for(int i=1;i<=3;i++){String shelf=s.name()+i;long count=rows.stream().filter(b->b.shelf().equals(shelf)).count();x.append("<div class='panel shelf'><strong>Shelf "+shelf+"</strong><span>"+count+" batches</span></div>");}return x+"</div><section class='panel'>"+table(rows,true)+"</section>";}StringBuilder x=new StringBuilder(heading("Sections","Six perishable categories and their storage locations.",""));x.append("<div class='section-grid'>");for(Inventory.Section s:Inventory.Section.values()){List<Inventory.Batch> rows=all.stream().filter(b->b.section()==s).toList();long urgent=rows.stream().filter(b->days(b)<=7).count();x.append("<a class='panel section-card' href='/?tab=sections&section="+s.name()+"'><div class='section-card-top'>"+icon(s)+"<span class='muted'>Section "+s.name()+"</span></div><h2>"+esc(s.label)+"</h2><p>"+esc(String.join(", ",s.products))+"</p><div class='section-meta'><span>"+rows.size()+" batches · 3 shelves</span><span class='"+(urgent>0?"urgent":"muted")+"'>"+urgent+" need attention</span></div></a>");}return x+"</div>";}
-    String alerts(Map<String,String> q){String f=q.getOrDefault("filter","");if(!List.of("","soon","expired").contains(f))f="";final String filter=f;List<Inventory.Batch> all=inventory.ordered();long soon=all.stream().filter(b->days(b)>=0&&days(b)<=7).count(),expired=all.stream().filter(b->days(b)<0).count();List<Inventory.Batch> rows=all.stream().filter(b->days(b)<=7&&matches(b,"","",filter)).toList();return heading("Alerts","Review expired batches and those expiring in the next seven days.","")+"<div class='pills'>"+pill("", "All ("+(soon+expired)+")",f)+pill("soon","Expiring soon ("+soon+")",f)+pill("expired","Expired ("+expired+")",f)+"</div><section class='panel'>"+table(rows,true)+"</section>";}
+    static String table(List<Inventory.Batch> list,boolean actions,LocalDate effectiveDate){StringBuilder t=new StringBuilder("<div class='table-wrap'><table><thead><tr><th>Product / Batch</th><th>Section</th><th>Quantity</th><th>Expiration</th><th>Shelf</th><th>Status</th>"+(actions?"<th>Actions</th>":"")+"</tr></thead><tbody>");for(Inventory.Batch b:list)t.append("<tr><td><div class='product-cell'>"+icon(b.section())+"<div><strong>"+esc(b.product())+"</strong><small>"+b.id()+"</small></div></div></td><td>"+esc(b.section().label)+"</td><td>"+b.quantity()+"</td><td>"+date(b)+"</td><td>"+b.shelf()+"</td><td>"+status(b,effectiveDate)+"</td>"+(actions?"<td class='actions'><a href='/?tab=inventory&mode=edit&id="+b.id()+"'>Edit</a><a class='danger-text' href='/?tab=inventory&mode=remove&id="+b.id()+"'>Remove</a></td>":"")+"</tr>");if(list.isEmpty())t.append("<tr><td colspan='"+(actions?7:6)+"' class='empty'>No matching batches.</td></tr>");return t+"</tbody></table></div><div class='table-footer'>"+list.size()+" batch(es)</div>";}
+    String sections(Map<String,String> q, LocalDate effectiveDate){String selection=q.getOrDefault("section","");List<Inventory.Batch> all=inventory.ordered();if(!selection.isEmpty()){Inventory.Section s;try{s=Inventory.Section.valueOf(selection);}catch(IllegalArgumentException e){return heading("Section not found","Choose a valid section.",btn("/?tab=sections","Back"));}List<Inventory.Batch> rows=all.stream().filter(b->b.section()==s).toList();StringBuilder x=new StringBuilder(heading(s.label,"Section "+s.name()+" · "+s.storage+" · 5 catalog products",btn("/?tab=sections","All sections")));x.append("<div class='shelf-grid'>");for(int i=1;i<=3;i++){String shelf=s.name()+i;long count=rows.stream().filter(b->b.shelf().equals(shelf)).count();x.append("<div class='panel shelf'><strong>Shelf "+shelf+"</strong><span>"+count+" batches</span></div>");}return x+"</div><section class='panel'>"+table(rows,true,effectiveDate)+"</section>";}StringBuilder x=new StringBuilder(heading("Sections","Six perishable categories and their storage locations.",""));x.append("<div class='section-grid'>");for(Inventory.Section s:Inventory.Section.values()){List<Inventory.Batch> rows=all.stream().filter(b->b.section()==s).toList();long urgent=rows.stream().filter(b->days(b,effectiveDate)<=7).count();x.append("<a class='panel section-card' href='/?tab=sections&section="+s.name()+"'><div class='section-card-top'>"+icon(s)+"<span class='muted'>Section "+s.name()+"</span></div><h2>"+esc(s.label)+"</h2><p>"+esc(String.join(", ",s.products))+"</p><div class='section-meta'><span>"+rows.size()+" batches · 3 shelves</span><span class='"+(urgent>0?"urgent":"muted")+"'>"+urgent+" need attention</span></div></a>");}return x+"</div>";}
+    String alerts(Map<String,String> q, LocalDate effectiveDate){String f=q.getOrDefault("filter","");if(!List.of("","soon","expired").contains(f))f="";final String filter=f;List<Inventory.Batch> all=inventory.ordered();long soon=all.stream().filter(b->days(b,effectiveDate)>=0&&days(b,effectiveDate)<=7).count(),expired=all.stream().filter(b->days(b,effectiveDate)<0).count();List<Inventory.Batch> rows=all.stream().filter(b->days(b,effectiveDate)<=7&&matches(b,"","",filter,effectiveDate)).toList();return heading("Alerts","Review expired batches and those expiring in the next seven days.","")+"<div class='pills'>"+pill("", "All ("+(soon+expired)+")",f)+pill("soon","Expiring soon ("+soon+")",f)+pill("expired","Expired ("+expired+")",f)+"</div><section class='panel'>"+table(rows,true,effectiveDate)+"</section>";}
     static String pill(String f,String label,String selected){return "<a class='pill "+(f.equals(selected)?"selected":"")+"' href='/?tab=alerts&filter="+f+"'>"+label+"</a>";}
     static Map<String,String> toMap(Inventory.Batch b){return Map.of("id",b.id(),"product",b.product(),"quantity",String.valueOf(b.quantity()),"expires",b.expires().toString(),"shelf",b.shelf(),"estimated",b.estimated()?"yes":"no");}
     static String hidden(String name,String value){return "<input type='hidden' name='"+name+"' value='"+esc(value)+"'>";}
     static String form(Map<String,String> p,String action,String back){boolean edit=action.equals("edit");StringBuilder x=new StringBuilder(heading(edit?"Edit batch":"Add batch","Each batch is one independent Min-Heap node.",btn(returnUrl(back),"Back")));x.append("<section class='panel form-panel'><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",action)+hidden("back",back)+"<div class='form-grid'><label>Batch ID<input name='id' required maxlength='30' pattern='[A-Za-z0-9\\-]+' placeholder='e.g. A-031' value='"+esc(p.getOrDefault("id",""))+"' "+(edit?"readonly":"")+"></label><label>Product<select name='product' required><option value=''>Choose product</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(String product:s.products)x.append(option(product,product,p.getOrDefault("product","")));x.append("</optgroup>");}x.append("</select></label><label>Quantity<input name='quantity' type='number' min='1' max='1000000' required value='"+esc(p.getOrDefault("quantity",""))+"'></label><label>Expiration date<input name='expires' type='date' required value='"+esc(p.getOrDefault("expires",LocalDate.now().plusDays(1).toString()))+"'></label><label>Storage shelf<select name='shelf' required><option value=''>Choose matching section shelf</option>");for(Inventory.Section s:Inventory.Section.values()){x.append("<optgroup label='"+esc(s.label)+"'>");for(int i=1;i<=3;i++)x.append(option(s.name()+i,s.name()+i,p.getOrDefault("shelf","")));x.append("</optgroup>");}x.append("</select><small>Must belong to the product's section.</small></label><label>Date source<select name='estimated'>"+option("no","Printed expiration date",p.getOrDefault("estimated","no"))+option("yes","Staff-estimated spoilage date",p.getOrDefault("estimated","no"))+"</select></label></div><div class='form-actions'><button type='submit'>"+(edit?"Save changes":"Add batch")+"</button><a class='subtle' href='"+returnUrl(back)+"'>Cancel</a></div></form></section>");return x.toString();}
-    static String confirm(Inventory.Batch b,boolean minimum,String back){return heading(minimum?"Remove minimum":"Remove batch","Confirm that this batch has been sold, discarded or otherwise removed from stock.",btn(returnUrl(back),"Cancel"))+"<section class='panel form-panel'><div class='product-cell'>"+icon(b.section())+"<div><h2>"+esc(b.product())+"</h2><p>"+b.id()+" · "+place(b)+" · "+b.quantity()+" units</p>"+status(b)+"</div></div><p class='muted'>This permanently removes the batch and restores the Min-Heap property. It does not just dismiss an alert.</p><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",minimum?"removeMin":"remove")+hidden("back",back)+hidden("id",b.id())+"<button class='danger' type='submit'>Confirm removal</button></form></section>";}
+    static String confirm(Inventory.Batch b,boolean minimum,String back,LocalDate effectiveDate){return heading(minimum?"Remove minimum":"Remove batch","Confirm that this batch has been sold, discarded or otherwise removed from stock.",btn(returnUrl(back),"Cancel"))+"<section class='panel form-panel'><div class='product-cell'>"+icon(b.section())+"<div><h2>"+esc(b.product())+"</h2><p>"+b.id()+" · "+place(b)+" · "+b.quantity()+" units</p>"+status(b,effectiveDate)+"</div></div><p class='muted'>This permanently removes the batch and restores the Min-Heap property. It does not just dismiss an alert.</p><form method='post' action='/action'>"+hidden("token",TOKEN)+hidden("action",minimum?"removeMin":"remove")+hidden("back",back)+hidden("id",b.id())+"<button class='danger' type='submit'>Confirm removal</button></form></section>";}
     private static final String LIVE_HEAP_URL = "/?tab=heap&view=live";
 
     private static String returnUrl(String tab) {
         return tab.equals("heap") ? LIVE_HEAP_URL : "/?tab=" + tab;
     }
 
-    String heap(Map<String,String> q) {
+    String heap(Map<String,String> q, LocalDate effectiveDate) {
         String mode = q.getOrDefault("mode", "");
         if (mode.equals("add")) return form(Map.of(), "add", "heap");
         if (mode.equals("removeMin") && inventory.peek() != null) {
-            return confirm(inventory.peek(), true, "heap");
+            return confirm(inventory.peek(), true, "heap", effectiveDate);
         }
         String search = q.getOrDefault("q", "").trim();
         if ("live".equals(q.get("view"))) {
             return heading("Live Min-Heap", "Changes made here affect inventory.", btn("/?tab=heap", "Open demo clock"))
-                    + heapView(null, search, mode, "");
+                    + heapView(effectiveDate, search, mode, "", false);
         }
 
-        LocalDate demoDate;
         String clock;
         try {
-            String requestedDate = q.get("demoDate");
-            demoDate = requestedDate == null ? LocalDate.now() : LocalDate.parse(requestedDate);
-            clock = demoClock(demoDate);
+            clock = demoClock(effectiveDate);
         } catch (DateTimeException ex) {
-            return heading("Min-Heap", "The demo date is outside the supported range.", btn("/?tab=heap", "Reset to today"));
+            return heading("Min-Heap", "The effective date is outside the clock's supported range.",
+                    btn("/?tab=heap&demoDate=today", "Reset to today"));
         }
-        return heading("Min-Heap", "Simulate expiration dates without changing inventory.", btn(LIVE_HEAP_URL, "Open live heap"))
+        return heading("Min-Heap", "Advance the effective date for the app.", btn(LIVE_HEAP_URL, "Open live heap"))
                 + "<p id='heap-clock-status' class='visually-hidden' role='status'></p>"
-                + heapView(demoDate, search, mode, clock)
-                + "<script src='/heap.js' defer></script>";
+                + heapView(effectiveDate, search, mode, clock, true);
     }
 
     private static String demoClock(LocalDate date) {
@@ -139,17 +192,16 @@ public final class FreshTrack {
     }
 
     private static String clockControl(String action, String label, LocalDate date) {
-        String url = "/?tab=heap" + (date == null ? "" : "&amp;demoDate=" + date);
+        String url = "/?tab=heap&amp;demoDate=" + (date == null ? "today" : date);
         String style = date == null ? "subtle" : "button";
         return "<a id='clock-" + action + "' data-clock-control class='" + style + "' href='" + url + "'>" + label + "</a>";
     }
 
-    private String heapView(LocalDate demoDate, String search, String mode, String clock) {
-        boolean demo = demoDate != null;
+    private String heapView(LocalDate effectiveDate, String search, String mode, String clock, boolean demo) {
         List<Inventory.Batch> nodes = inventory.nodes();
         if (demo) {
             List<Inventory.Batch> remaining = nodes.stream()
-                    .filter(batch -> !batch.expires().isBefore(demoDate)).toList();
+                    .filter(batch -> !batch.expires().isBefore(effectiveDate)).toList();
             nodes = new Inventory.MinHeap<>(Inventory.PRIORITY, remaining).snapshot();
         }
         Inventory.Batch root = nodes.isEmpty() ? null : nodes.get(0);
@@ -169,9 +221,7 @@ public final class FreshTrack {
                     .append("<div class='grow'><small>ROOT · EARLIEST EXPIRATION</small><h2>")
                     .append(esc(root.product())).append("</h2><span>").append(root.id())
                     .append(" · ").append(date(root)).append(" · ").append(place(root))
-                    .append("</span></div>").append(demo
-                            ? status(java.time.temporal.ChronoUnit.DAYS.between(demoDate, root.expires()))
-                            : status(root)).append("</section>");
+                    .append("</span></div>").append(status(root,effectiveDate)).append("</section>");
         }
         view.append("<div class='heap-grid'><section class='panel'><div class='panel-heading'>")
                 .append("<h2>Heap visualization</h2><span class='muted' id='heap-node-count'>")
@@ -180,10 +230,10 @@ public final class FreshTrack {
             view.append("<p class='empty'>").append(demo ? "No batches remain on this demo date."
                     : "Heap is empty. Insert a batch to begin.").append("</p>");
         } else {
-            appendHeapTree(view, nodes, found, demoDate);
+            appendHeapTree(view, nodes, found, demo ? effectiveDate : null);
         }
 
-        String heapUrl = demo ? "/?tab=heap&demoDate=" + demoDate : LIVE_HEAP_URL;
+        String heapUrl = demo ? "/?tab=heap" : LIVE_HEAP_URL;
         view.append("</section><section class='panel operations'><h2>Heap operations</h2>");
         if (demo) {
             view.append("<p class='muted'>Use the live heap to insert or remove inventory batches.</p>");
@@ -202,7 +252,7 @@ public final class FreshTrack {
                     : "Root: " + esc(root.product()) + " (" + root.id() + "). No nodes moved.").append("</p>");
         }
         view.append("<form method='get' class='heap-search'>").append(hidden("tab", "heap"));
-        view.append(demo ? hidden("demoDate", demoDate.toString()) : hidden("view", "live"));
+        if (!demo) view.append(hidden("view", "live"));
         view.append("<label>Search by batch ID<input name='q' placeholder='e.g. A-001' value='")
                 .append(esc(search)).append("' required></label><button type='submit'>Search heap</button>"
                     + "<small class='muted'>Linear search · O(n)</small></form>");
@@ -219,7 +269,7 @@ public final class FreshTrack {
                     .append("'><small>Index ").append(i).append("</small>").append(icon(batch.section()))
                     .append("<strong>").append(batch.id()).append("</strong><span>")
                     .append(batch.expires().format(HEAP_DATE)).append("</span>");
-            if (batch.expires().equals(demoDate)) view.append(status(0));
+            if (demo && batch.expires().equals(effectiveDate)) view.append(status(0));
             view.append("</div>");
         }
         return view.append("</div></section></div>").toString();
@@ -318,23 +368,21 @@ public final class FreshTrack {
                 if (!response.ok) throw new Error('Unable to load heap');
                 const html = new DOMParser().parseFromString(await response.text(), 'text/html');
                 const next = html.querySelector('#heap-view');
-                if (!next) throw new Error('Missing heap view');
+                const dateHeader = html.querySelector('#effective-date');
+                if (!next || !dateHeader) throw new Error('Missing heap view');
                 if (controller.signal.aborted) return;
 
                 const restoreFocus = document.activeElement?.id === controlId;
                 replaceHeap(next);
                 if (restoreFocus) document.getElementById(controlId)?.focus({preventScroll: true});
-                if (controlId && url.href !== location.href) history.pushState(null, '', url);
+                document.querySelector('#effective-date').replaceWith(dateHeader);
+                if (response.url !== location.href) history.replaceState(null, '', response.url);
                 const date = next.querySelector('#demo-date').textContent;
                 const summary = next.querySelector('.empty') ?? next.querySelector('#heap-node-count');
                 status.textContent = `Demo date: ${date} · ${summary.textContent}`;
             } catch {
                 if (controller.signal.aborted) return;
-                if (!controlId) {
-                    location.reload();
-                    return;
-                }
-                status.textContent = 'Could not update the demo clock. Try again.';
+                location.assign(url);
             } finally {
                 if (request === controller) current.removeAttribute('aria-busy');
             }
@@ -346,7 +394,9 @@ public final class FreshTrack {
             event.preventDefault();
             loadHeap(new URL(control.href), control.id);
         });
-        window.addEventListener('popstate', () => loadHeap(new URL(location.href)));
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) location.reload();
+        });
         """;
 
     static final String CSS="""

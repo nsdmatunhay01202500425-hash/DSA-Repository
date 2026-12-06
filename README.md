@@ -24,7 +24,7 @@ On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted
 The application uses one custom array-backed binary Min-Heap and a local JSON file (`data/inventory.json`). The first run generates 30 example batches with expiration dates relative to that computer's current date. Later runs load the saved file. Remove or rename the JSON file while the program is stopped to regenerate the demo inventory. Back up this file to keep inventory records. The application is a single-operator local demo; no authentication, real-time notifications, POS, cloud service, or database. Do not run multiple instances against the same data file. Estimated spoilage dates can be recorded separately from printed expiration dates. The application does not determine actual food safety.
 
 ## Demonstrate the data structure
-Open **Min-Heap** and click **+1 day** until a batch is labeled **Expires today**. Advance again to watch it leave the demo tree and array. **Reset to today** restores the initial demo. The clock leaves saved inventory intact.
+Open **Min-Heap** and click **+1 day** until a batch is labeled **Expires today**. Advance again to watch it leave the demo tree and array. The effective date in the header applies to expiration counts, filters, and statuses throughout FreshTrack for the browser session. **Reset to today** restores the computer’s current date across the app. The clock leaves saved inventory intact.
 
 1. Select **Open live heap** and note the root, date, shelf and internal array.
 2. Insert an inventory batch with an earlier expiration date and a matching section shelf (e.g. Yogurt, A2). Use a unique ID such as DEMO-001. The root changes if the batch has the earliest date (ties use batch ID).
