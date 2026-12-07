@@ -18,7 +18,7 @@ On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted
 - Sections: Dairy (A), Meat & Poultry (B), Seafood (C), Fruits (D), Vegetables (E), Bakery (F); each has three shelves. Clicking a section opens its inventory.
 - Min-Heap: the demo clock advances a day, week or calendar month at a time. Batches expiring on the demo date are highlighted, and earlier batches leave the animated tree and array. Open the live heap to insert or remove real inventory batches. Both views support peek and batch-ID search.
 - Alerts: review expired batches and batches expiring today or within seven days. Expired means a date before today; dates are date-only, and today's date is still eligible for the upcoming list.
-- Every product image is its section's reusable vector icon. There are six icons, not 30 individual product images.
+- Each product uses its section's reusable Lucide SVG icon. The six files are bundled with the JAR. See the [icon credits](src/assets/icons/CREDITS.md).
 
 ## Data and scope
 The application uses one custom array-backed binary Min-Heap and a local JSON file (`data/inventory.json`). The first run generates 30 example batches with expiration dates relative to that computer's current date. Later runs load the saved file. Remove or rename the JSON file while the program is stopped to regenerate the demo inventory. Back up this file to keep inventory records. The application is a single-operator local demo; no authentication, real-time notifications, POS, cloud service, or database. Do not run multiple instances against the same data file. Estimated spoilage dates can be recorded separately from printed expiration dates. The application does not determine actual food safety.
@@ -38,7 +38,7 @@ A heap node is an inventory batch, not a product type or unit. Multiple batches 
 
 ## Source and complexity
 - `src/Inventory.java`: domain, validation, generic custom MinHeap, JSON persistence.
-- `src/FreshTrack.java`: Java HTTP server, Java-rendered HTML/CSS views, section SVG icons and form handlers. Browser displays standard HTML/CSS; no JavaScript framework, Maven or third-party library.
+- `src/FreshTrack.java`: Java HTTP server, Java-rendered HTML/CSS views, local icon serving and form handlers. Browser displays standard HTML/CSS; no JavaScript framework, Maven or third-party library.
 - `src/InventoryTest.java`: automated tests.
 
 Core heap operations: peek O(1), insert O(log n) amortized (array growth can take O(n)), extract minimum O(log n), arbitrary search O(n), remove/replace at a known index O(log n), bottom-up build O(n). Inventory edit/removal by ID first searches O(n); each mutation also saves all records in O(n) time. Ordered display uses a heap copy and extraction O(n log n); the heap itself uses O(n) storage. Date and batch ID define deterministic priority.
@@ -50,6 +50,6 @@ Manual commands in the project directory:
 mkdir build
 javac --release 17 -encoding UTF-8 -d build src/*.java
 java -cp build InventoryTest
-jar --create --file FreshTrack.jar --main-class FreshTrack -C build .
+jar --create --file FreshTrack.jar --main-class FreshTrack -C build . -C src assets
 ```
 Use the scripts on Windows rather than relying on shell wildcard expansion. The packaged source was compiled using OpenJDK 21 with Java 17 target compatibility. Automated tests passed 1,049 assertions. HTTP tests covered all five tabs, insertion, search, edit, removal, mismatched shelf rejection and invalid form token rejection. Full visual browser testing was not completed in the build environment.
