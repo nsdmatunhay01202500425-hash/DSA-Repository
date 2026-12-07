@@ -36,6 +36,7 @@ public final class FreshTrack {
         System.out.println("Inventory file: " + path.toAbsolutePath());
     }
 
+    // Serialize requests so a page cannot read the shared inventory midway through an update.
     private synchronized void handle(HttpExchange ex) throws IOException {
         try {
             String path = ex.getRequestURI().getPath();
@@ -59,6 +60,8 @@ public final class FreshTrack {
             }
 
             LocalDate effectiveDate = effectiveDate(ex);
+            // Live inventory changes go through form POSTs.
+            // Demo controls only change the browser's effective date.
             if (ex.getRequestMethod().equals("POST")) {
                 if (!path.equals("/action")) {
                     send(ex, 404, "text/plain", "Not found");
@@ -181,6 +184,8 @@ public final class FreshTrack {
         }
     }
 
+    // A session cookie shares the effective date across views.
+    // Without a valid cookie, use today.
     private static LocalDate effectiveDate(HttpExchange ex) {
         String prefix = DEMO_DATE_COOKIE + "=";
         String cookies = ex.getRequestHeaders().getFirst("Cookie");
@@ -205,6 +210,7 @@ public final class FreshTrack {
         }
     }
 
+    // Redirect after setting the cookie so refreshing the page does not reapply the clock command.
     private static void updateDemoDate(HttpExchange ex, Map<String, String> query)
             throws IOException {
         String requestedDate = query.remove("demoDate");
@@ -893,6 +899,7 @@ public final class FreshTrack {
     private String heapView(
             LocalDate effectiveDate, String search, String mode, String clock, boolean demo) {
         List<Inventory.Batch> nodes = inventory.nodes();
+        // Build the demo heap from a snapshot of batches due on or after the effective date.
         if (demo) {
             List<Inventory.Batch> remaining =
                     nodes.stream()

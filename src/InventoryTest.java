@@ -15,6 +15,7 @@ public final class InventoryTest {
     public static void main(String[] args) throws Exception {
         Inventory.MinHeap<Integer> heap = new Inventory.MinHeap<Integer>(Comparator.naturalOrder());
         check(heap.peek() == null && heap.extractMin() == null, "empty heap");
+        // Use a fixed seed and Java's PriorityQueue to check insertions and extractions reproducibly.
         Random random = new Random(217);
         PriorityQueue<Integer> expected = new PriorityQueue<>();
         for (int i = 0; i < 500; i++) {
@@ -30,6 +31,7 @@ public final class InventoryTest {
                     "extraction " + i);
         }
 
+        // Check heap construction, removal by index, repair in both directions, and a search miss.
         heap = new Inventory.MinHeap<>(Comparator.naturalOrder(), List.of(5, 3, 7, 8, 10, 12, 15));
         check(heap.valid() && heap.peek() == 3, "build heap");
         int index = heap.search(x -> x == 10);
@@ -40,6 +42,7 @@ public final class InventoryTest {
         check(heap.peek() == 3 && heap.valid(), "update moves down");
         check(heap.search(x -> x == 100) == -1, "search miss");
 
+        // Use a temporary inventory to test batch validation and saved changes in isolation.
         Path folder = Files.createTempDirectory("freshtrack-test-");
         Path file = folder.resolve("inventory.json");
         try {
@@ -76,6 +79,7 @@ public final class InventoryTest {
             check(
                     !inventory.peek().id().equals(b.id()) && inventory.find(b.id()).equals(revised),
                     "edit reprioritizes");
+            // Reload from disk to verify that edits and removals persist, including an empty inventory.
             Inventory reload = new Inventory(file);
             check(
                     reload.find(b.id()).equals(revised) && reload.nodes().size() == 31,

@@ -138,6 +138,7 @@ final class Inventory {
             return -1;
         }
 
+        // Append at the next open leaf, then sift up past parents with later priority.
         void insert(T item) {
             nodes.add(Objects.requireNonNull(item));
             up(nodes.size() - 1);
@@ -147,6 +148,7 @@ final class Inventory {
             return nodes.isEmpty() ? null : removeAt(0);
         }
 
+        // If removal leaves a gap, fill it with the last node and sift it up or down.
         T removeAt(int index) {
             T removed = nodes.get(index);
             T last = nodes.remove(nodes.size() - 1);
@@ -209,6 +211,7 @@ final class Inventory {
         }
     }
 
+    // Earlier expiration dates come first. Batch ID breaks ties consistently.
     static final Comparator<Batch> PRIORITY =
             Comparator.comparing(Batch::expires).thenComparing(Batch::id);
     private final Path file;
@@ -232,6 +235,7 @@ final class Inventory {
         return heap.peek();
     }
 
+    // Date is the primary heap priority, so a batch-ID lookup must scan the array.
     int index(String id) {
         return heap.search(b -> b.id.equalsIgnoreCase(id));
     }
@@ -279,6 +283,7 @@ final class Inventory {
         return b;
     }
 
+    // Keep a snapshot so a failed save can roll back the in-memory update.
     private void change(Runnable action) throws IOException {
         List<Batch> before = nodes();
         action.run();
@@ -330,6 +335,8 @@ final class Inventory {
         return result;
     }
 
+    // Write JSON to a temporary file before replacing the saved file.
+    // Use an atomic move when supported.
     private void save() throws IOException {
         Path target = file.toAbsolutePath();
         Files.createDirectories(target.getParent());
