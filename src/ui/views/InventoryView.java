@@ -1,17 +1,13 @@
 package ui.views;
 
 import model.Batch;
-import model.Section;
 import service.Inventory;
 import ui.PageView;
 import ui.components.BatchForms;
 import ui.components.UiComponents;
 
 import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Inventory: search, filters and batch management. */
 public final class InventoryView implements PageView {

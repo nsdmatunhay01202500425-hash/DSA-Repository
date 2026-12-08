@@ -7,10 +7,7 @@ import ui.PageView;
 import ui.components.UiComponents;
 
 import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Dashboard: statistics, earliest batch and upcoming expirations. */
 public final class DashboardView implements PageView {

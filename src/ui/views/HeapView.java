@@ -9,9 +9,7 @@ import ui.components.UiComponents;
 
 import java.time.*;
 import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Live heap, demo clock, tree and array. */
 public final class HeapView implements PageView {

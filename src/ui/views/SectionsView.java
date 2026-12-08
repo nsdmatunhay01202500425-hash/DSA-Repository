@@ -7,10 +7,7 @@ import ui.PageView;
 import ui.components.UiComponents;
 
 import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Grocery sections and shelf-specific inventory. */
 public final class SectionsView implements PageView {

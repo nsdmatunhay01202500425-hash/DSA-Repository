@@ -4,10 +4,7 @@ import model.Batch;
 import model.Section;
 
 import java.time.*;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Reusable add/edit forms and removal confirmation. */
 public final class BatchForms {

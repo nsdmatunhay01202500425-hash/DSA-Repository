@@ -8,7 +8,6 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /** Shared HTML components, expiration labels, filters and tables. */
 public final class UiComponents {
