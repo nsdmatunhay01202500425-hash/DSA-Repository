@@ -5,7 +5,7 @@ IC 217 Data Structures project | Java 17 or newer | No database or internet requ
 ## Run on Windows
 1. Install Java 17 or newer (a JDK is recommended). Open Command Prompt and run `java -version` to check.
 2. Extract the ZIP to a folder. Do not run the application from inside the ZIP.
-3. Double-click `start.bat` (or open a terminal in the folder and run `java -jar FreshTrack.jar`).
+3. Run `build.bat` with a JDK, then double-click `start.bat` (or run `java -jar FreshTrack.jar`).
 4. Open http://localhost:8080 in your browser. Leave the terminal open while using the application.
 5. Press Ctrl+C in the terminal to stop the application. Inventory is automatically saved.
 
@@ -37,9 +37,30 @@ Open **Min-Heap** and click **+1 day** until a batch is labeled **Expires today*
 A heap node is an inventory batch, not a product type or unit. Multiple batches of one product can have distinct dates and shelves. The heap includes expired stock until removed; the dashboard separately displays the nearest nonexpired batch. The heap is not globally sorted. The upcoming list is obtained by repeatedly extracting minimum from a copy without changing live inventory.
 
 ## Source and complexity
-- `src/Inventory.java`: domain, validation, generic custom MinHeap, JSON persistence.
-- `src/FreshTrack.java`: Java HTTP server, Java-rendered HTML/CSS views, local icon serving and form handlers. Browser displays standard HTML/CSS; no JavaScript framework, Maven or third-party library.
-- `src/InventoryTest.java`: automated tests.
+Each screen implements the `PageView` interface and shares one inventory instance.
+
+| File | Responsibility |
+| --- | --- |
+| `FreshTrack.java` | Start the server. |
+| `RequestHandler.java` | HTTP routes, validation and demo date. |
+| `Inventory.java` | Batch/section models and inventory operations. |
+| `MinHeap.java` | Reusable generic binary min-heap. |
+| `InventoryStore.java` | JSON persistence. |
+| `DashboardView.java` | Dashboard. |
+| `InventoryView.java` | Inventory screen. |
+| `SectionsView.java` | Sections and shelves. |
+| `AlertsView.java` | Alerts. |
+| `HeapView.java` | Demo clock, live heap, tree and array. |
+| `PageView.java` | Shared screen interface. |
+| `PageLayout.java` | Sidebar, navigation and header. |
+| `UiComponents.java` | Shared HTML components. |
+| `BatchForms.java` | Add/edit forms and removal confirmation. |
+| `WebAssets.java` | Asset loading. |
+| `assets/style.css` | UI styles. |
+| `assets/heap.js` | Demo animation. |
+| `InventoryTest.java` | Automated tests. |
+
+All these files are under `src/`.
 
 Core heap operations: peek O(1), insert O(log n) amortized (array growth can take O(n)), extract minimum O(log n), arbitrary search O(n), remove/replace at a known index O(log n), bottom-up build O(n). Inventory edit/removal by ID first searches O(n); each mutation also saves all records in O(n) time. Ordered display uses a heap copy and extraction O(n log n); the heap itself uses O(n) storage. Date and batch ID define deterministic priority.
 
@@ -52,4 +73,4 @@ javac --release 17 -encoding UTF-8 -d build src/*.java
 java -cp build InventoryTest
 jar --create --file FreshTrack.jar --main-class FreshTrack -C build . -C src assets
 ```
-Use the scripts on Windows rather than relying on shell wildcard expansion. The packaged source was compiled using OpenJDK 21 with Java 17 target compatibility. Automated tests passed 1,049 assertions. HTTP tests covered all five tabs, insertion, search, edit, removal, mismatched shelf rejection and invalid form token rejection. Full visual browser testing was not completed in the build environment.
+Use the scripts on Windows rather than relying on shell wildcard expansion. The earlier application passed 1,049 automated assertions and HTTP operation checks. Rebuild and rerun tests after the source refactoring.

@@ -13,7 +13,7 @@ public final class InventoryTest {
     }
 
     public static void main(String[] args) throws Exception {
-        Inventory.MinHeap<Integer> heap = new Inventory.MinHeap<Integer>(Comparator.naturalOrder());
+        MinHeap<Integer> heap = new MinHeap<Integer>(Comparator.naturalOrder());
         check(heap.peek() == null && heap.extractMin() == null, "empty heap");
         // Use a fixed seed and Java's PriorityQueue to check insertions and extractions reproducibly.
         Random random = new Random(217);
@@ -32,7 +32,7 @@ public final class InventoryTest {
         }
 
         // Check heap construction, removal by index, repair in both directions, and a search miss.
-        heap = new Inventory.MinHeap<>(Comparator.naturalOrder(), List.of(5, 3, 7, 8, 10, 12, 15));
+        heap = new MinHeap<>(Comparator.naturalOrder(), List.of(5, 3, 7, 8, 10, 12, 15));
         check(heap.valid() && heap.peek() == 3, "build heap");
         int index = heap.search(x -> x == 10);
         check(index >= 0 && heap.removeAt(index) == 10 && heap.valid(), "arbitrary removal");

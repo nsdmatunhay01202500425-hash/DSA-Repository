@@ -1,9 +1,7 @@
 import java.time.LocalDate;
-import java.nio.file.*;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.io.IOException;
 import java.util.*;
-import java.util.regex.*;
 
 /** Domain model and persistent inventory. Each batch is a single heap node. */
 final class Inventory {
@@ -103,127 +101,19 @@ final class Inventory {
         }
     }
 
-    /** A reusable binary min-heap, implemented directly rather than using PriorityQueue. */
-    static final class MinHeap<T> {
-        private final ArrayList<T> nodes = new ArrayList<>();
-        private final Comparator<T> order;
-
-        MinHeap(Comparator<T> order) {
-            this.order = order;
-        }
-
-        MinHeap(Comparator<T> order, Collection<T> items) {
-            this(order);
-            nodes.addAll(items);
-            for (int i = nodes.size() / 2 - 1; i >= 0; i--)
-                down(i);
-        }
-
-        int size() {
-            return nodes.size();
-        }
-
-        List<T> snapshot() {
-            return List.copyOf(nodes);
-        }
-
-        T peek() {
-            return nodes.isEmpty() ? null : nodes.get(0);
-        }
-
-        int search(java.util.function.Predicate<T> predicate) {
-            for (int i = 0; i < nodes.size(); i++)
-                if (predicate.test(nodes.get(i)))
-                    return i;
-            return -1;
-        }
-
-        // Append at the next open leaf, then sift up past parents with later priority.
-        void insert(T item) {
-            nodes.add(Objects.requireNonNull(item));
-            up(nodes.size() - 1);
-        }
-
-        T extractMin() {
-            return nodes.isEmpty() ? null : removeAt(0);
-        }
-
-        // If removal leaves a gap, fill it with the last node and sift it up or down.
-        T removeAt(int index) {
-            T removed = nodes.get(index);
-            T last = nodes.remove(nodes.size() - 1);
-            if (index < nodes.size()) {
-                nodes.set(index, last);
-                repair(index);
-            }
-            return removed;
-        }
-
-        void replaceAt(int index, T item) {
-            nodes.set(index, Objects.requireNonNull(item));
-            repair(index);
-        }
-
-        private void repair(int i) {
-            if (i > 0 && less(i, (i - 1) / 2))
-                up(i);
-            else
-                down(i);
-        }
-
-        private boolean less(int a, int b) {
-            return order.compare(nodes.get(a), nodes.get(b)) < 0;
-        }
-
-        private void swap(int a, int b) {
-            Collections.swap(nodes, a, b);
-        }
-
-        private void up(int i) {
-            while (i > 0) {
-                int p = (i - 1) / 2;
-                if (!less(i, p))
-                    break;
-                swap(i, p);
-                i = p;
-            }
-        }
-
-        private void down(int i) {
-            while (i < nodes.size()) {
-                int l = 2 * i + 1, r = l + 1, m = i;
-                if (l < nodes.size() && less(l, m))
-                    m = l;
-                if (r < nodes.size() && less(r, m))
-                    m = r;
-                if (m == i)
-                    break;
-                swap(i, m);
-                i = m;
-            }
-        }
-
-        boolean valid() {
-            for (int i = 1; i < nodes.size(); i++)
-                if (less(i, (i - 1) / 2))
-                    return false;
-            return true;
-        }
-    }
-
     // Earlier expiration dates come first. Batch ID breaks ties consistently.
     static final Comparator<Batch> PRIORITY =
             Comparator.comparing(Batch::expires).thenComparing(Batch::id);
-    private final Path file;
+    private final InventoryStore store;
     private MinHeap<Batch> heap;
 
     Inventory(Path file) throws IOException {
-        this.file = file;
-        if (Files.exists(file))
-            heap = new MinHeap<>(PRIORITY, load());
+        this.store = new InventoryStore(file);
+        if (store.exists())
+            heap = new MinHeap<>(PRIORITY, store.load());
         else {
             heap = new MinHeap<>(PRIORITY, seed(LocalDate.now()));
-            save();
+            store.save(nodes());
         }
     }
 
@@ -288,89 +178,10 @@ final class Inventory {
         List<Batch> before = nodes();
         action.run();
         try {
-            save();
+            store.save(nodes());
         } catch (IOException e) {
             heap = new MinHeap<>(PRIORITY, before);
             throw e;
-        }
-    }
-
-    private static final Pattern ITEM =
-            Pattern.compile(
-                    "\\{\\s*\"id\":\s*\"([A-Z0-9-]+)\",\\s*\"product\":\s*\"([^\"]+)\",\\s*\"quantity\":\s*(\\d+),\\s*\"expires\":\s*\"([0-9-]+)\",\\s*\"shelf\":\s*\"([A-F][1-3])\",\\s*\"estimated\":\s*(true|false)\\s*\\}");
-
-    private List<Batch> load() throws IOException {
-        String raw = Files.readString(file, StandardCharsets.UTF_8).trim();
-        if (!raw.startsWith("[") || !raw.endsWith("]"))
-            throw new IOException("Invalid inventory JSON");
-
-        String body = raw.substring(1, raw.length() - 1).trim();
-        List<Batch> result = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
-        Matcher m = ITEM.matcher(body);
-        int end = 0;
-        try {
-            while (m.find()) {
-                String gap = body.substring(end, m.start()).trim();
-                if (!gap.equals(end == 0 ? "" : ","))
-                    throw new IOException("Invalid inventory JSON separator");
-                Batch b =
-                        new Batch(
-                                m.group(1),
-                                m.group(2),
-                                Integer.parseInt(m.group(3)),
-                                LocalDate.parse(m.group(4)),
-                                m.group(5),
-                                Boolean.parseBoolean(m.group(6)));
-                if (!ids.add(b.id))
-                    throw new IOException("Duplicate batch ID");
-                result.add(b);
-                end = m.end();
-            }
-            if (!body.substring(end).trim().isEmpty())
-                throw new IOException("Invalid inventory JSON record");
-        } catch (RuntimeException e) {
-            throw new IOException("Invalid inventory data", e);
-        }
-        return result;
-    }
-
-    // Write JSON to a temporary file before replacing the saved file.
-    // Use an atomic move when supported.
-    private void save() throws IOException {
-        Path target = file.toAbsolutePath();
-        Files.createDirectories(target.getParent());
-        StringJoiner json = new StringJoiner(",\n", "[\n", "\n]\n");
-        for (Batch b : nodes())
-            json.add(
-                    "  {\"id\":\""
-                            + b.id
-                            + "\",\"product\":\""
-                            + b.product
-                            + "\",\"quantity\":"
-                            + b.quantity
-                            + ",\"expires\":\""
-                            + b.expires
-                            + "\",\"shelf\":\""
-                            + b.shelf
-                            + "\",\"estimated\":"
-                            + b.estimated
-                            + "}");
-
-        Path tmp = Files.createTempFile(target.getParent(), "inventory-", ".tmp");
-        try {
-            Files.writeString(tmp, json.toString(), StandardCharsets.UTF_8);
-            try {
-                Files.move(
-                        tmp,
-                        target,
-                        StandardCopyOption.ATOMIC_MOVE,
-                        StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(tmp);
         }
     }
 
