@@ -22,6 +22,8 @@ public final class FreshTrack {
         this.inventory = inventory;
     }
 
+    // An optional port and inventory file make it possible to run a separate test instance.
+    // The server binds to the loopback address so the app is accessible on this computer.
     public static void main(String[] args) throws Exception {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
         Path path = Path.of(args.length > 1 ? args[1] : "data/inventory.json");
@@ -42,6 +44,7 @@ public final class FreshTrack {
             String path = ex.getRequestURI().getPath();
             Map<String, String> q = params(ex.getRequestURI().getRawQuery());
 
+            // Serve the bundled web assets before reading the demo date or routing a page.
             if (path.equals("/style.css")) {
                 send(ex, 200, "text/css", CSS);
                 return;
@@ -67,6 +70,8 @@ public final class FreshTrack {
                     send(ex, 404, "text/plain", "Not found");
                     return;
                 }
+                // Read one byte past the 16 KiB limit to detect an oversized form.
+                // Only process the form if its token matches this running app.
                 byte[] data = ex.getRequestBody().readNBytes(16385);
                 if (data.length > 16384) {
                     send(ex, 413, "text/plain", "Request too large");
@@ -98,6 +103,8 @@ public final class FreshTrack {
                                     yield "Batch " + id + " removed. Heap reorganized.";
                                 }
                                 case "removeMin" -> {
+                                    // Check the confirmed ID against the current root in case the heap
+                                    // changed while the confirmation page was open.
                                     if (inventory.peek() == null
                                             || !inventory.peek().id().equals(id))
                                         throw new IllegalArgumentException(
@@ -108,7 +115,9 @@ public final class FreshTrack {
                                 }
                                 default -> throw new IllegalArgumentException("Unknown operation.");
                             };
+                    // Redirect to a GET so refreshing the result page does not repeat the inventory change.
                     redirect(ex, returnUrl(back) + "&notice=" + url(message));
+                // Show validation feedback and reuse the submitted fields for add and edit forms.
                 } catch (IllegalArgumentException | DateTimeException e) {
                     send(
                             ex,
@@ -148,6 +157,8 @@ public final class FreshTrack {
                 send(ex, 404, "text/plain", "Not found");
                 return;
             }
+            // The root URL uses the tab parameter to select a view. Unknown tabs use Dashboard.
+            // Every view receives the same effective date for this request.
             String tab = q.getOrDefault("tab", "dashboard");
             if (!List.of("dashboard", "inventory", "sections", "heap", "alerts").contains(tab))
                 tab = "dashboard";
@@ -215,6 +226,7 @@ public final class FreshTrack {
             throws IOException {
         String requestedDate = query.remove("demoDate");
         String cookie = DEMO_DATE_COOKIE + "=";
+        // Reset expires the cookie so the next request follows the computer's current date.
         if (requestedDate.equals("today")) {
             cookie += "; Max-Age=0";
         } else {
@@ -233,6 +245,8 @@ public final class FreshTrack {
         redirect(ex, destination);
     }
 
+    // Parse the typed form values before constructing a batch.
+    // The Batch constructor checks inventory rules such as quantity and shelf membership.
     static Inventory.Batch batch(Map<String, String> p, String id) {
         return new Inventory.Batch(
                 id,
@@ -243,6 +257,8 @@ public final class FreshTrack {
                 "yes".equals(p.get("estimated")));
     }
 
+    // Query strings and URL-encoded forms share the same decoding rules.
+    // Split each pair before decoding so encoded separators can be part of a value.
     static Map<String, String> params(String raw) {
         Map<String, String> m = new LinkedHashMap<>();
         if (raw != null)
@@ -259,6 +275,8 @@ public final class FreshTrack {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
+    // Escape values that will appear in HTML text or quoted attributes.
+    // Use URL encoding separately for values placed in a query string.
     static String esc(Object s) {
         return String.valueOf(s)
                 .replace("&", "&amp;")
@@ -268,6 +286,8 @@ public final class FreshTrack {
                 .replace("'", "&#39;");
     }
 
+    // Encode the body before measuring its byte length for HTTP.
+    // Shared headers prevent caching stale views and constrain what the browser can load.
     static void send(HttpExchange ex, int code, String mime, String content) throws IOException {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         ex.getResponseHeaders().set("Content-Type", mime + "; charset=UTF-8");
@@ -286,6 +306,8 @@ public final class FreshTrack {
         ex.sendResponseHeaders(303, -1);
     }
 
+    // Serve only the icon paths assigned to inventory sections.
+    // Load the SVG from the Java classpath so it works from the packaged JAR.
     private static void sendSectionIcon(HttpExchange ex, String path) throws IOException {
         boolean knownIcon = Arrays.stream(Inventory.Section.values())
                 .anyMatch(section -> path.equals(SECTION_ICON_DIRECTORY + section.iconFile));
@@ -303,6 +325,7 @@ public final class FreshTrack {
         }
     }
 
+    // Reuse the section's image, color, and label wherever the corresponding batch is shown.
     static String icon(Inventory.Section section) {
         return "<span class='section-icon' style='background:"
                 + section.color
@@ -314,6 +337,7 @@ public final class FreshTrack {
                 + " section icon'></span>";
     }
 
+    // Supply the SVG shapes for the navigation symbols. The surrounding links carry the labels.
     static String navIcon(String t) {
         return switch (t) {
             case "dashboard" -> "<path d='m3 10 9-7 9 7v10h-6v-6H9v6H3z'/>";
@@ -332,6 +356,8 @@ public final class FreshTrack {
                 + "</svg>";
     }
 
+    // Wrap each view in the shared page layout, including the active tab and effective date.
+    // The body content is HTML already assembled by the selected view.
     static String page(String tab, LocalDate effectiveDate, String content) {
         StringBuilder nav = new StringBuilder();
         String[][] tabs = {
@@ -364,6 +390,7 @@ public final class FreshTrack {
                 + "</div></main></body></html>";
     }
 
+    // Keep page titles and actions consistent. Title and description are text, and action is HTML.
     static String heading(String title, String desc, String action) {
         return "<div class='heading'><div><h1>"
                 + esc(title)
@@ -378,11 +405,14 @@ public final class FreshTrack {
         return "<a class='button' href='" + esc(href) + "'>" + esc(text) + "</a>";
     }
 
+    // Display the stored expiration date and mark estimates separately from printed dates.
     static String date(Inventory.Batch b) {
         return b.expires().format(DATE)
                 + (b.estimated() ? " <small class='muted'>(est.)</small>" : "");
     }
 
+    // Compare calendar dates using the demo date when it is set.
+    // A negative difference means expired, while zero means the batch is due today.
     static long days(Inventory.Batch b, LocalDate effectiveDate) {
         return ChronoUnit.DAYS.between(effectiveDate, b.expires());
     }
@@ -397,6 +427,8 @@ public final class FreshTrack {
         return status(days(b, effectiveDate));
     }
 
+    // Share one badge rule across views. Expired is gray, one day left is red,
+    // and the other dates from today through seven days ahead are warnings.
     static String status(long d) {
         return "<span class='status "
                 + (d < 0 ? "expired" : d == 1 ? "one-day" : d <= 7 ? "warn" : "good")
@@ -419,6 +451,8 @@ public final class FreshTrack {
                 + "</strong></div>";
     }
 
+    // Use an ordered snapshot so the first nonexpired batch is the next one due.
+    // Count expired batches separately and include today in the group due within seven days.
     String dashboard(LocalDate effectiveDate) {
         List<Inventory.Batch> all = inventory.ordered();
         List<Inventory.Batch> current =
@@ -499,6 +533,8 @@ public final class FreshTrack {
         return out + "</div></section>";
     }
 
+    // Open add, edit, and removal forms from the inventory tab.
+    // In list mode, filter the ordered batches by search text, section, and expiration status.
     String inventoryPage(Map<String, String> q, LocalDate effectiveDate) {
         String mode = q.getOrDefault("mode", "");
         if (mode.equals("add"))
@@ -539,6 +575,8 @@ public final class FreshTrack {
                 + "</section>";
     }
 
+    // Search product, batch ID, shelf, and section name as one case-insensitive string.
+    // Combine the text match with the selected section and date filter.
     static boolean matches(
             Inventory.Batch b, String q, String sec, String f, LocalDate effectiveDate) {
         String hay =
@@ -553,6 +591,7 @@ public final class FreshTrack {
                         || f.equals("good") && d > 7);
     }
 
+    // Preserve the selected value when rebuilding filters or redisplaying a form.
     static String option(String value, String text, String selected) {
         return "<option value='"
                 + esc(value)
@@ -570,6 +609,8 @@ public final class FreshTrack {
         return x.toString();
     }
 
+    // Use the same batch rows for Inventory, section details, and Alerts.
+    // The caller supplies the filtered list and decides whether to show edit and remove links.
     static String table(List<Inventory.Batch> list, boolean actions, LocalDate effectiveDate) {
         StringBuilder t =
                 new StringBuilder(
@@ -614,6 +655,8 @@ public final class FreshTrack {
                 + " batch(es)</div>";
     }
 
+    // A selected section shows individual shelf counts and batch records.
+    // The overview counts both expired batches and those due within seven days as needing attention.
     String sections(Map<String, String> q, LocalDate effectiveDate) {
         String selection = q.getOrDefault("section", "");
         List<Inventory.Batch> all = inventory.ordered();
@@ -686,6 +729,8 @@ public final class FreshTrack {
         return x + "</div>";
     }
 
+    // Limit alerts to expired batches and those due from today through seven days ahead.
+    // Count both groups before applying the selected filter so the filter totals stay consistent.
     String alerts(Map<String, String> q, LocalDate effectiveDate) {
         String f = q.getOrDefault("filter", "");
         if (!List.of("", "soon", "expired").contains(f))
@@ -731,6 +776,7 @@ public final class FreshTrack {
                 + "</a>";
     }
 
+    // Convert a saved batch to the same string fields used by the add and edit form.
     static Map<String, String> toMap(Inventory.Batch b) {
         return Map.of(
                 "id",
@@ -751,6 +797,8 @@ public final class FreshTrack {
         return "<input type='hidden' name='" + name + "' value='" + esc(value) + "'>";
     }
 
+    // Share one form for creating, editing, and retrying a batch after a validation error.
+    // Edits keep the existing batch ID, and the return tab decides where the operator goes afterward.
     static String form(Map<String, String> p, String action, String back) {
         boolean edit = action.equals("edit");
         StringBuilder x =
@@ -802,6 +850,8 @@ public final class FreshTrack {
         return x.toString();
     }
 
+    // Show the specific batch before accepting a removal.
+    // A minimum-removal form passes the expected root ID back to the action handler.
     static String confirm(
             Inventory.Batch b, boolean minimum, String back, LocalDate effectiveDate) {
         return heading(
@@ -830,10 +880,13 @@ public final class FreshTrack {
 
     private static final String LIVE_HEAP_URL = "/?tab=heap&view=live";
 
+    // Heap forms return to the live view, where the operator can see the result of an inventory change.
     private static String returnUrl(String tab) {
         return tab.equals("heap") ? LIVE_HEAP_URL : "/?tab=" + tab;
     }
 
+    // The default heap tab demonstrates expiration changes against a simulated date.
+    // The live view shows the actual heap and provides controls for changing inventory.
     String heap(Map<String, String> q, LocalDate effectiveDate) {
         String mode = q.getOrDefault("mode", "");
         if (mode.equals("add"))
@@ -867,6 +920,8 @@ public final class FreshTrack {
                 + heapView(effectiveDate, search, mode, clock, true);
     }
 
+    // Compute the next clock values on the server so the browser links use calendar dates.
+    // Adding a month follows the calendar rather than assuming a fixed number of days.
     private static String demoClock(LocalDate date) {
         return "<section class='panel'><div class='panel-heading'><h2>Demo clock</h2>"
                 + "<time id='demo-date' datetime='"
@@ -907,6 +962,8 @@ public final class FreshTrack {
                             .toList();
             nodes = new Inventory.MinHeap<>(Inventory.PRIORITY, remaining).snapshot();
         }
+        // Search the exact array being rendered so the reported index matches the demo or live view.
+        // Batch IDs can occur anywhere because the heap is ordered primarily by expiration date.
         Inventory.Batch root = nodes.isEmpty() ? null : nodes.get(0);
         int found = -1;
         if (!search.isEmpty()) {
@@ -949,6 +1006,7 @@ public final class FreshTrack {
             appendHeapTree(view, nodes, found, demo ? effectiveDate : null);
         }
 
+        // Both views can peek and search. Only the live view offers insert and remove operations.
         String heapUrl = demo ? "/?tab=heap" : LIVE_HEAP_URL;
         view.append("</section><section class='panel operations'><h2>Heap operations</h2>");
         if (demo) {
@@ -1024,6 +1082,8 @@ public final class FreshTrack {
 
     private static final DateTimeFormatter HEAP_DATE = DateTimeFormatter.ofPattern("MMM d");
 
+    // Limit the tree drawing to four levels for readability. The array panel lists every node.
+    // Use heap indices for parent links and stable batch IDs to match nodes during animation.
     private static void appendHeapTree(
             StringBuilder view, List<Inventory.Batch> nodes, int found, LocalDate demoDate) {
         int visible = Math.min(nodes.size(), 15);
@@ -1081,16 +1141,22 @@ public final class FreshTrack {
                 .append(" nodes; the full array is below.</p>");
     }
 
+    // Index + 1 identifies the level through its highest set bit.
+    // The horizontal position is the center of the node's slot among 2^level slots.
     static double px(int i) {
         int l = 31 - Integer.numberOfLeadingZeros(i + 1);
         int offset = i - ((1 << l) - 1);
         return 800.0 * (offset + .5) / (1 << l);
     }
 
+    // Keep nodes on the same level aligned and space adjacent levels 80 pixels apart.
     static int py(int i) {
         return 40 + (31 - Integer.numberOfLeadingZeros(i + 1)) * 80;
     }
 
+    // The clock fetches the updated page, then replaces the heap fragment and effective-date header.
+    // The script matches batch IDs to slide retained nodes and fade arrivals or departures
+    // unless reduced motion is enabled. It restores focus and announces the updated date.
     private static final String HEAP_SCRIPT =
             """
         const status = document.querySelector('#heap-clock-status');
@@ -1183,6 +1249,8 @@ public final class FreshTrack {
         });
         """;
 
+    // Shared styles cover layout, status colors, and responsive sizing.
+    // Heap classes distinguish the minimum, a search result, and batches due on the demo date.
     static final String CSS =
             """
         :root{--ink:#18251f;--muted:#637269;--green:#24764b;--green-dark:#195c39;--line:#e1e9e3;--bg:#f7f9f7;--white:#fff;--sidebar:#f0f6f0}*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--bg);font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;display:flex;min-height:100vh}a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #86c6a0;outline-offset:2px}aside{position:sticky;top:0;height:100vh;width:224px;flex:0 0 224px;background:var(--sidebar);border-right:1px solid var(--line);padding:30px 16px;display:flex;flex-direction:column}.brand{display:flex;align-items:center;gap:10px;color:var(--green-dark);font-size:23px;font-weight:750;letter-spacing:-.8px;margin:0 6px 44px}.brand svg{width:36px;height:36px;flex:none}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.1px}.brand:hover{text-decoration:none}nav{display:grid;gap:7px}.nav{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:9px;color:#45564b;font-weight:550}.nav:hover{background:#e3eee5;text-decoration:none}.nav.active{background:#dceee0;color:#17643a;font-weight:700}.nav-icon{width:21px;height:21px;flex:none}.aside-foot{margin-top:auto;padding:18px 10px;color:#6c7d71;font-size:11px;letter-spacing:1px}.aside-foot span{letter-spacing:0;color:#344b3b;font-size:13px}main{min-width:0;flex:1}header{height:65px;padding:0 34px;display:flex;align-items:center;gap:22px;background:white;border-bottom:1px solid var(--line);font-size:13px}header .date{margin-left:auto;color:var(--muted)}.operator{font-weight:600;border-left:1px solid var(--line);padding-left:20px}.content{max-width:1500px;margin:auto;padding:32px 34px 48px}.heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}.heading h1{font-size:32px;letter-spacing:-1.3px;line-height:1.2;margin:0 0 7px;font-weight:750}.heading p{margin:0;color:var(--muted)}h2{font-size:18px;line-height:1.3;margin:0;letter-spacing:-.35px}p{margin:10px 0}button,.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:8px;background:var(--green);color:white;min-height:42px;padding:10px 17px;font:600 14px system-ui;cursor:pointer;white-space:nowrap}button:hover,.button:hover{background:var(--green-dark);text-decoration:none}button.danger{background:#a43737}.muted{color:var(--muted)}.small,small{font-size:12px}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px;margin-bottom:22px}.stat{padding:18px 20px;border:1px solid var(--line);background:white;border-radius:12px;min-height:100px}.stat span{display:block;font-size:13px;color:var(--muted)}.stat strong{display:block;color:#235e3d;font-size:32px;line-height:1.2;margin-top:7px;font-weight:730}.stat.yellow{background:#fffbf1;border-color:#f1e8d3}.stat.yellow strong{color:#95610d}.stat.red{background:#fdf6f6;border-color:#f2e1e1}.stat.red strong{color:#a54141}.panel{background:white;border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0;margin-bottom:18px}.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}.panel-heading a,.panel-heading .muted{font-size:12px}.dashboard-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:18px}.priority{background:#fcfefc;border-color:#d9e8dc}.priority-inner{display:flex;align-items:center;gap:24px;padding:8px 0 15px}.section-icon{width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;flex:none}.section-icon img{width:75%;height:75%}.hero-icon .section-icon{width:124px;height:124px;border-radius:20px}.product-title{font-size:24px;line-height:1.2;margin-bottom:9px}.status{display:inline-flex;align-items:center;white-space:nowrap;padding:4px 9px;border-radius:6px;font-size:12px;font-weight:650}.status.warn{background:#fff2d8;color:#8c5a0c}.status.one-day{background:#fce8e8;color:#a32c31}.status.expired,.notice.expired{background:#f0f1f2;color:#49525a;border-color:#dde0e3}.status.good{background:#e8f3e9;color:#286b3e}dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;font-size:13px;margin:15px 0 0}dt{color:var(--muted)}dd{margin:0;font-weight:550}.panel-footer{padding-top:13px;border-top:1px solid var(--line);display:flex;justify-content:flex-end}.list-row{display:flex;gap:11px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.list-row:last-child{border-bottom:0}.list-row strong,.product-cell strong{display:block;font-size:14px}.list-row small,.product-cell small{display:block;color:var(--muted)}.grow{flex:1;min-width:0}.mini-sections{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}.mini-sections a{display:flex;flex-direction:column;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:14px 6px;color:var(--ink);text-align:center;font-size:12px;font-weight:600}.mini-sections small{font-weight:400;color:var(--muted)}.section-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.section-card{display:block;color:var(--ink);margin:0;padding:23px;transition:border-color .15s}.section-card:hover{border-color:#79ab87;text-decoration:none}.section-card-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.section-card-top .section-icon{width:62px;height:62px}.section-card p{color:var(--muted);font-size:13px;min-height:42px}.section-meta{border-top:1px solid var(--line);padding-top:15px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font-size:12px}.urgent{color:#986313;font-weight:650}.shelf-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.shelf{display:flex;flex-direction:column}.shelf span{color:var(--muted)}.filters{display:flex;align-items:end;gap:12px;margin-bottom:21px;flex-wrap:wrap}.filters label{min-width:145px}.filters label.grow{min-width:210px}label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:650}label small{font-weight:400;color:var(--muted)}input,select{width:100%;height:42px;border:1px solid #d8e2da;border-radius:7px;padding:9px 12px;background:#fff;color:var(--ink);font:14px system-ui}input[readonly]{background:#f0f3f0;color:var(--muted)}.subtle{display:inline-flex;align-items:center;min-height:42px;font-size:13px;font-weight:600}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font-size:13px}thead{background:#f0f5f1;color:#45574b}th{font-weight:650;padding:12px 10px}td{border-bottom:1px solid #edf0ed;padding:12px 10px}tr:last-child td{border-bottom:0}.product-cell{display:flex;align-items:center;gap:10px}.actions a{font-weight:600;font-size:12px;margin-right:9px}.danger-text{color:#a43737!important}.table-footer{font-size:12px;color:var(--muted);padding-top:14px;border-top:1px solid var(--line)}.empty{padding:30px;color:var(--muted);text-align:center}.notice{border:1px solid #cee5d3;background:#eef7ef;color:#285d39;padding:13px 16px;border-radius:9px;margin:0 0 18px;font-size:13px}.notice.error{border-color:#f1c8c8;background:#fff0f0;color:#8f2929}.notice.caution{border-color:#eddcb3;background:#fff8e7;color:#80580c}.notice a{font-weight:650}.form-panel{max-width:800px;padding:26px}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.form-actions{display:flex;gap:17px;border-top:1px solid var(--line);padding-top:20px;margin-top:24px}.pills{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:18px}.pill{border:1px solid var(--line);background:white;color:#45574b;padding:8px 15px;border-radius:8px;font-size:13px;font-weight:600}.pill.selected{background:#dceee0;color:#17643a;border-color:#cae2d0}.root-banner{display:flex;align-items:center;gap:16px;background:#f3f9f3}.root-banner .section-icon{width:64px;height:64px}.root-banner small{font-size:10px;letter-spacing:1px;color:#53775d;font-weight:700}.root-banner h2{font-size:24px;margin:3px 0}.root-banner .grow>span{font-size:13px;color:var(--muted)}.heap-grid{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:18px}.tree-scroll{overflow-x:auto}.tree{position:relative;min-width:800px;margin:5px auto}.tree-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.tree-lines line{stroke:#a8bbaa;stroke-width:1.6}.node{position:absolute;transform:translate(-50%,-50%);width:96px;min-height:55px;padding:5px 4px;border-radius:8px;border:1px solid #cdded0;background:#f7faf7;text-align:center;display:flex;flex-direction:column;align-items:center;gap:2px}.node .section-icon{width:24px;height:24px;border-radius:5px}.node strong{display:block;font-size:10px;line-height:1.2;max-width:88px;overflow-wrap:anywhere}.node small{display:block;font-size:9px;color:var(--muted)}.node.root{background:#dff0e1;border:2px solid #4a9a62}.found{outline:2px solid #d69a2d!important;outline-offset:1px}.operations h2{margin-bottom:16px}.operation{display:block;background:#f1f6f1;border:1px solid #e3ebe3;border-radius:9px;padding:13px;margin:9px 0}.operation strong,.operation small{display:block}.operation small{color:var(--muted);margin-top:2px}.heap-search{display:flex;flex-direction:column;gap:10px;margin-top:18px}.operations .notice{margin:12px 0 0}.array{display:flex;flex-wrap:wrap;gap:8px}.array-item{border:1px solid var(--line);border-radius:8px;padding:8px;min-width:76px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px}.array-item small{color:var(--muted);font-size:10px}.array-item .section-icon{width:25px;height:25px;border-radius:5px}
