@@ -1,0 +1,93 @@
+/* Store sections and shelves */
+.mini-sections {
+    display: grid;
+    grid-template-columns: repeat(6,1fr);
+    gap: 10px;
+}
+
+.mini-sections a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 14px 6px;
+    color: var(--ink);
+    text-align: center;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.mini-sections small {
+    font-weight: 400;
+    color: var(--muted);
+}
+
+.section-grid {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 18px;
+}
+
+.section-card {
+    display: block;
+    color: var(--ink);
+    margin: 0;
+    padding: 23px;
+    transition: border-color .15s;
+}
+
+.section-card:hover {
+    border-color: #79ab87;
+    text-decoration: none;
+}
+
+.section-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.section-card-top .section-icon {
+    width: 62px;
+    height: 62px;
+}
+
+.section-card p {
+    color: var(--muted);
+    font-size: 13px;
+    min-height: 42px;
+}
+
+.section-meta {
+    border-top: 1px solid var(--line);
+    padding-top: 15px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.urgent {
+    color: #986313;
+    font-weight: 650;
+}
+
+.shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(3,1fr);
+    gap: 15px;
+}
+
+.shelf {
+    display: flex;
+    flex-direction: column;
+}
+
+.shelf span {
+    color: var(--muted);
+}
+

@@ -1,0 +1,7 @@
+# Generated Java output
+/build/
+/FreshTrack.jar
+*.class
+
+# Local inventory (keep it on the operator's computer)
+/data/

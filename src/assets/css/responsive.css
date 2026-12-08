@@ -1,0 +1,144 @@
+/* Tablet layout */
+@media(max-width:1120px) {
+    aside {
+        width: 190px;
+        flex-basis: 190px;
+        padding-inline: 12px;
+    }
+
+    .content {
+        padding: 25px 22px;
+    }
+
+    .dashboard-grid,.heap-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .operations {
+        display: block;
+    }
+
+    .section-grid {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+    }
+
+    .hero-icon .section-icon {
+        width: 100px;
+        height: 100px;
+    }
+}
+
+/* Mobile layout */
+@media(max-width:680px) {
+    body {
+        display: block;
+    }
+
+    aside {
+        width: 100%;
+        height: auto;
+        position: static;
+        padding: 13px;
+    }
+
+    .brand {
+        margin: 0 0 12px;
+        font-size: 20px;
+    }
+
+    nav {
+        display: flex;
+        overflow: auto;
+        gap: 3px;
+    }
+
+    .nav {
+        font-size: 12px;
+        padding: 9px;
+        white-space: nowrap;
+        gap: 5px;
+    }
+
+    .nav-icon {
+        width: 16px;
+        height: 16px;
+    }
+
+    .aside-foot {
+        display: none;
+    }
+
+    header {
+        height: 48px;
+        padding: 0 14px;
+        gap: 10px;
+        font-size: 11px;
+    }
+
+    .operator {
+        padding-left: 8px;
+    }
+
+    .content {
+        padding: 20px 12px;
+    }
+
+    .heading {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .heading h1 {
+        font-size: 27px;
+    }
+
+    .stats {
+        grid-template-columns: repeat(2,1fr);
+        gap: 9px;
+    }
+
+    .stat {
+        padding: 12px;
+    }
+
+    .panel {
+        padding: 14px;
+    }
+
+    .mini-sections {
+        grid-template-columns: repeat(3,1fr);
+    }
+
+    .section-grid,.form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-icon .section-icon {
+        width: 72px;
+        height: 72px;
+    }
+
+    .priority-inner {
+        gap: 13px;
+    }
+
+    .product-title {
+        font-size: 20px;
+    }
+
+    .root-banner {
+        flex-wrap: wrap;
+    }
+
+    .shelf-grid {
+        gap: 6px;
+    }
+
+    .filters label {
+        flex: 1;
+    }
+
+    .table-wrap {
+        max-width: 100%;
+    }
+}

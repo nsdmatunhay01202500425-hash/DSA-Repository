@@ -1,0 +1,202 @@
+/* Dashboard statistics */
+.stats {
+    display: grid;
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: 15px;
+    margin-bottom: 22px;
+}
+
+.stat {
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    background: white;
+    border-radius: 12px;
+    min-height: 100px;
+}
+
+.stat span {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.stat strong {
+    display: block;
+    color: #235e3d;
+    font-size: 32px;
+    line-height: 1.2;
+    margin-top: 7px;
+    font-weight: 730;
+}
+
+.stat.yellow {
+    background: #fffbf1;
+    border-color: #f1e8d3;
+}
+
+.stat.yellow strong {
+    color: #95610d;
+}
+
+.stat.red {
+    background: #fdf6f6;
+    border-color: #f2e1e1;
+}
+
+.stat.red strong {
+    color: #a54141;
+}
+
+/* Shared panels and cards */
+.panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    min-width: 0;
+    margin-bottom: 18px;
+}
+
+.panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.panel-heading a,.panel-heading .muted {
+    font-size: 12px;
+}
+
+/* Dashboard and priority product */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 18px;
+}
+
+.priority {
+    background: #fcfefc;
+    border-color: #d9e8dc;
+}
+
+.priority-inner {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 8px 0 15px;
+}
+
+/* Reusable section icons */
+.section-icon {
+    width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    flex: none;
+}
+
+.section-icon img {
+    width: 75%;
+    height: 75%;
+}
+
+.hero-icon .section-icon {
+    width: 124px;
+    height: 124px;
+    border-radius: 20px;
+}
+
+.product-title {
+    font-size: 24px;
+    line-height: 1.2;
+    margin-bottom: 9px;
+}
+
+/* Expiration status indicators */
+.status {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.status.warn {
+    background: #fff2d8;
+    color: #8c5a0c;
+}
+
+.status.one-day {
+    background: #fce8e8;
+    color: #a32c31;
+}
+
+.status.expired,.notice.expired {
+    background: #f0f1f2;
+    color: #49525a;
+    border-color: #dde0e3;
+}
+
+.status.good {
+    background: #e8f3e9;
+    color: #286b3e;
+}
+
+/* Product details and upcoming batches */
+dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 5px 16px;
+    font-size: 13px;
+    margin: 15px 0 0;
+}
+
+dt {
+    color: var(--muted);
+}
+
+dd {
+    margin: 0;
+    font-weight: 550;
+}
+
+.panel-footer {
+    padding-top: 13px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: flex-end;
+}
+
+.list-row {
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.list-row:last-child {
+    border-bottom: 0;
+}
+
+.list-row strong,.product-cell strong {
+    display: block;
+    font-size: 14px;
+}
+
+.list-row small,.product-cell small {
+    display: block;
+    color: var(--muted);
+}
+
+.grow {
+    flex: 1;
+    min-width: 0;
+}
+

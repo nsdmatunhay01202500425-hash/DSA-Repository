@@ -3,14 +3,15 @@
 IC 217 Data Structures project | Java 17 or newer | No database or internet required.
 
 ## Run on Windows
-1. Install Java 17 or newer (a JDK is recommended). Open Command Prompt and run `java -version` to check.
-2. Extract the ZIP to a folder. Do not run the application from inside the ZIP.
-3. Run `build.bat` with a JDK, then double-click `start.bat` (or run `java -jar FreshTrack.jar`).
-4. Open http://localhost:8080 in your browser. Leave the terminal open while using the application.
-5. Press Ctrl+C in the terminal to stop the application. Inventory is automatically saved.
+1. Install JDK 17 or newer. In a terminal, run `java -version` and `javac -version`.
+2. Extract or clone the project, then open its root folder in VS Code.
+3. Build the application with `scripts\build.bat`.
+4. Launch with `scripts\start.bat`.
+5. Open http://localhost:8080 in your browser. Leave the terminal running; Ctrl+C stops the server.
 
-If port 8080 is already in use, run `java -jar FreshTrack.jar 8081` and visit http://localhost:8081.
-On macOS/Linux: run `sh start.sh` or `java -jar FreshTrack.jar` in the extracted folder.
+From PowerShell, use `.\scripts\build.bat` and `.\scripts\start.bat`. For macOS/Linux, use `sh scripts/build.sh` and `sh scripts/start.sh`. The generated executable is `FreshTrack.jar` in the root folder. Rebuild after changing source or assets.
+
+To use a different port, run `java -jar FreshTrack.jar 8081` from the root folder and visit http://localhost:8081.
 
 ## Features
 - Dashboard: nearest nonexpired batch, expiration date, quantity, shelf and upcoming expirations; expired batches are flagged separately.
@@ -37,40 +38,47 @@ Open **Min-Heap** and click **+1 day** until a batch is labeled **Expires today*
 A heap node is an inventory batch, not a product type or unit. Multiple batches of one product can have distinct dates and shelves. The heap includes expired stock until removed; the dashboard separately displays the nearest nonexpired batch. The heap is not globally sorted. The upcoming list is obtained by repeatedly extracting minimum from a copy without changing live inventory.
 
 ## Source and complexity
-Each screen implements the `PageView` interface and shares one inventory instance.
+The source is separated into Java packages. Each screen implements the `ui.PageView` interface and shares the inventory service.
 
-| File | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| `FreshTrack.java` | Start the server. |
-| `RequestHandler.java` | HTTP routes, validation and demo date. |
-| `Inventory.java` | Batch/section models and inventory operations. |
-| `MinHeap.java` | Reusable generic binary min-heap. |
-| `InventoryStore.java` | JSON persistence. |
-| `DashboardView.java` | Dashboard. |
-| `InventoryView.java` | Inventory screen. |
-| `SectionsView.java` | Sections and shelves. |
-| `AlertsView.java` | Alerts. |
-| `HeapView.java` | Demo clock, live heap, tree and array. |
-| `PageView.java` | Shared screen interface. |
-| `PageLayout.java` | Sidebar, navigation and header. |
-| `UiComponents.java` | Shared HTML components. |
-| `BatchForms.java` | Add/edit forms and removal confirmation. |
-| `WebAssets.java` | Asset loading. |
-| `assets/style.css` | UI styles. |
-| `assets/heap.js` | Demo animation. |
-| `InventoryTest.java` | Automated tests. |
+| `src/app/FreshTrack.java` | Start the local HTTP server. |
+| `src/app/RequestHandler.java` | HTTP routes, validation and demo date. |
+| `src/app/WebAssets.java` | Load bundled CSS, scripts and icons. |
+| `src/datastructure/MinHeap.java` | Reusable generic binary min-heap. |
+| `src/model/Batch.java`, `src/model/Section.java` | Batch and grocery-section models. |
+| `src/service/Inventory.java` | Inventory business rules and heap operations. |
+| `src/storage/InventoryStore.java` | JSON persistence. |
+| `src/ui/PageView.java` | Common screen interface. |
+| `src/ui/views/DashboardView.java` | Dashboard. |
+| `src/ui/views/InventoryView.java` | Inventory list and filters. |
+| `src/ui/views/SectionsView.java` | Sections and shelves. |
+| `src/ui/views/HeapView.java` | Demo clock, live heap, tree and array. |
+| `src/ui/views/AlertsView.java` | Alerts. |
+| `src/ui/components/` | Shared layout, HTML helpers and batch forms. |
+| `src/assets/css/` | Nine stylesheets in their original cascade order; base, layout, dashboard, sections, inventory, forms, alerts, heap and responsive. Shared cards, badges and tables are reused across screens. |
+| `src/assets/js/heap.js` | Demo clock animation. |
+| `src/assets/icons/` | Bundled grocery icons and credits. |
+| `tests/InventoryTest.java` | Automated heap and inventory tests. |
+| `scripts/` | Build, launch and test scripts. |
+| `data/inventory.json` | Generated local inventory; not committed. |
+| `docs/` | Project documentation. |
 
-All these files are under `src/`.
+The primary class for the IC 217 data structure demonstration is `datastructure.MinHeap`. The server entry point is `app.FreshTrack`.
 
 Core heap operations: peek O(1), insert O(log n) amortized (array growth can take O(n)), extract minimum O(log n), arbitrary search O(n), remove/replace at a known index O(log n), bottom-up build O(n). Inventory edit/removal by ID first searches O(n); each mutation also saves all records in O(n) time. Ordered display uses a heap copy and extraction O(n log n); the heap itself uses O(n) storage. Date and batch ID define deterministic priority.
 
 ## Build and test from source
-Windows: run `build.bat` then `test.bat`. macOS/Linux: run `sh build.sh` then `sh test.sh`.
-Manual commands in the project directory:
+On Windows PowerShell:
+```powershell
+.\scripts\build.bat
+.\scripts\test.bat
+.\scripts\start.bat
 ```
-mkdir build
-javac --release 17 -encoding UTF-8 -d build src/*.java
-java -cp build InventoryTest
-jar --create --file FreshTrack.jar --main-class FreshTrack -C build . -C src assets
+On macOS/Linux:
+```sh
+sh scripts/build.sh
+sh scripts/test.sh
+sh scripts/start.sh
 ```
-Use the scripts on Windows rather than relying on shell wildcard expansion. The earlier application passed 1,049 automated assertions and HTTP operation checks. Rebuild and rerun tests after the source refactoring.
+The test script rebuilds the program and compiles the separate test class. The build uses Java 17 target compatibility and packages all UI assets into the generated JAR. The JAR and compiled class files are generated locally rather than tracked, avoiding stale binaries. Automated testing previously passed 1,049 assertions; rerun the tests for the packaged source revision.

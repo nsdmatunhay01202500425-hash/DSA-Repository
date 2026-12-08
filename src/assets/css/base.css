@@ -1,0 +1,40 @@
+/* Theme colors and design tokens */
+:root {
+    --ink: #18251f;
+    --muted: #637269;
+    --green: #24764b;
+    --green-dark: #195c39;
+    --line: #e1e9e3;
+    --bg: #f7f9f7;
+    --white: #fff;
+    --sidebar: #f0f6f0;
+}
+
+/* Base styles and accessibility */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--bg);
+    font: 15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    display: flex;
+    min-height: 100vh;
+}
+
+a {
+    color: var(--green);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible {
+    outline: 3px solid #86c6a0;
+    outline-offset: 2px;
+}
+

@@ -1,0 +1,197 @@
+/* Min-Heap root and tree visualization */
+.root-banner {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: #f3f9f3;
+}
+
+.root-banner .section-icon {
+    width: 64px;
+    height: 64px;
+}
+
+.root-banner small {
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: #53775d;
+    font-weight: 700;
+}
+
+.root-banner h2 {
+    font-size: 24px;
+    margin: 3px 0;
+}
+
+.root-banner .grow>span {
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.heap-grid {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 260px;
+    gap: 18px;
+}
+
+.tree-scroll {
+    overflow-x: auto;
+}
+
+.tree {
+    position: relative;
+    min-width: 800px;
+    margin: 5px auto;
+}
+
+.tree-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.tree-lines line {
+    stroke: #a8bbaa;
+    stroke-width: 1.6;
+}
+
+.node {
+    position: absolute;
+    transform: translate(-50%,-50%);
+    width: 96px;
+    min-height: 55px;
+    padding: 5px 4px;
+    border-radius: 8px;
+    border: 1px solid #cdded0;
+    background: #f7faf7;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.node .section-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+}
+
+.node strong {
+    display: block;
+    font-size: 10px;
+    line-height: 1.2;
+    max-width: 88px;
+    overflow-wrap: anywhere;
+}
+
+.node small {
+    display: block;
+    font-size: 9px;
+    color: var(--muted);
+}
+
+.node.root {
+    background: #dff0e1;
+    border: 2px solid #4a9a62;
+}
+
+.found {
+    outline: 2px solid #d69a2d!important;
+    outline-offset: 1px;
+}
+
+/* Heap operations and search */
+.operations h2 {
+    margin-bottom: 16px;
+}
+
+.operation {
+    display: block;
+    background: #f1f6f1;
+    border: 1px solid #e3ebe3;
+    border-radius: 9px;
+    padding: 13px;
+    margin: 9px 0;
+}
+
+.operation strong,.operation small {
+    display: block;
+}
+
+.operation small {
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.heap-search {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.operations .notice {
+    margin: 12px 0 0;
+}
+
+/* Internal heap array */
+.array {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.array-item {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px;
+    min-width: 76px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+}
+
+.array-item small {
+    color: var(--muted);
+    font-size: 10px;
+}
+
+.array-item .section-icon {
+    width: 25px;
+    height: 25px;
+    border-radius: 5px;
+}
+
+/* Demo clock and accessibility */
+.clock-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.node.due-today {
+    background: #fff2d8;
+    border: 2px solid #b37b21;
+}
+
+.node .due-label {
+    color: #80580c;
+    font-weight: 700;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+

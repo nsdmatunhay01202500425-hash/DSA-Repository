@@ -1,0 +1,46 @@
+/* Feedback messages and forms */
+.notice {
+    border: 1px solid #cee5d3;
+    background: #eef7ef;
+    color: #285d39;
+    padding: 13px 16px;
+    border-radius: 9px;
+    margin: 0 0 18px;
+    font-size: 13px;
+}
+
+.notice.error {
+    border-color: #f1c8c8;
+    background: #fff0f0;
+    color: #8f2929;
+}
+
+.notice.caution {
+    border-color: #eddcb3;
+    background: #fff8e7;
+    color: #80580c;
+}
+
+.notice a {
+    font-weight: 650;
+}
+
+.form-panel {
+    max-width: 800px;
+    padding: 26px;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+}
+
+.form-actions {
+    display: flex;
+    gap: 17px;
+    border-top: 1px solid var(--line);
+    padding-top: 20px;
+    margin-top: 24px;
+}
+

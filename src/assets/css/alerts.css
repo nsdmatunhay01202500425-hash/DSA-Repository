@@ -1,0 +1,24 @@
+/* Alert filters */
+.pills {
+    display: flex;
+    gap: 9px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.pill {
+    border: 1px solid var(--line);
+    background: white;
+    color: #45574b;
+    padding: 8px 15px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pill.selected {
+    background: #dceee0;
+    color: #17643a;
+    border-color: #cae2d0;
+}
+
