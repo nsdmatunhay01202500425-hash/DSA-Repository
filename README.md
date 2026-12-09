@@ -2,16 +2,66 @@
 
 IC 217 Data Structures project | Java 17 or newer | No database or internet required.
 
-## Run on Windows
-1. Install JDK 17 or newer. In a terminal, run `java -version` and `javac -version`.
-2. Extract or clone the project, then open its root folder in VS Code.
-3. Build the application with `scripts\build.bat`.
-4. Launch with `scripts\start.bat`.
-5. Open http://localhost:8080 in your browser. Leave the terminal running; Ctrl+C stops the server.
+## Run the prototype
 
-From PowerShell, use `.\scripts\build.bat` and `.\scripts\start.bat`. For macOS/Linux, use `sh scripts/build.sh` and `sh scripts/start.sh`. The generated executable is `FreshTrack.jar` in the root folder. Rebuild after changing source or assets.
+Run these commands from the repository root. To build the prototype from source, install JDK 17 or newer and check that `java -version`, `javac -version`, and `jar --version` work in your terminal.
 
-To use a different port, run `java -jar FreshTrack.jar 8081` from the root folder and visit http://localhost:8081.
+After any of the options below starts the server, open [localhost:8080](http://localhost:8080). Keep the terminal open while using FreshTrack. Press Ctrl+C to stop it.
+
+### Use the launch script
+
+Windows PowerShell
+
+```powershell
+.\scripts\start.bat
+```
+
+macOS or Linux
+
+```sh
+sh scripts/start.sh
+```
+
+These scripts build `FreshTrack.jar` if it is missing. After pulling changes to Java files or assets, [run the build script](#build-and-test-from-source) again before starting.
+
+### Run an existing JAR
+
+If the project folder already contains a built `FreshTrack.jar`, run it with Java 17 or newer.
+
+```sh
+java -jar FreshTrack.jar
+```
+
+If port 8080 is busy, run `java -jar FreshTrack.jar 8081` and open [localhost:8081](http://localhost:8081).
+
+### Run without a JAR
+
+If the build stops with `'jar' is not recognized` after compilation, Windows could not find the packaging tool. The compiled app can still run from `build/classes`. Include `src` so Java can load the CSS, JavaScript, and icons.
+
+Windows PowerShell
+
+```powershell
+java -cp "build\classes;src" app.FreshTrack
+```
+
+macOS or Linux
+
+```sh
+java -cp "build/classes:src" app.FreshTrack
+```
+
+If Java reports `Could not find or load main class app.FreshTrack`, compile the sources first. This PowerShell command sequence builds and starts the prototype with `javac` and `java` alone.
+
+```powershell
+New-Item -ItemType Directory -Force build\classes | Out-Null
+$sources = Get-ChildItem -Path src -Recurse -Filter '*.java' -File | ForEach-Object { $_.FullName }
+javac --release 17 -encoding UTF-8 -d build\classes $sources
+if ($LASTEXITCODE -eq 0) {
+    java -cp "build\classes;src" app.FreshTrack
+}
+```
+
+To restore JAR packaging, add the full JDK’s `bin` directory to `PATH`. Open a new terminal, check `jar --version`, then run the build script again.
 
 ## Features
 - Dashboard: nearest nonexpired batch, expiration date, quantity, shelf and upcoming expirations; expired batches are flagged separately.
